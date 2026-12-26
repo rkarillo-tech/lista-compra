@@ -3,7 +3,7 @@
 export const FUTURAS = 'futuras';
 const ID_VALIDO = /^[\w-]{1,60}$/;
 
-export const vacio = () => ({ listas: {}, articulos: {} });
+export const vacio = () => ({ listas: {}, articulos: {}, habituales: {} });
 
 export class ErrorArchivo extends Error {}
 
@@ -40,6 +40,14 @@ export function leerArchivo(texto) {
       foto: idValido(a.foto) ? a.foto : '',
     });
   }
+  if (esObjeto(crudo.habituales)) {
+    for (const [id, h] of Object.entries(crudo.habituales)) {
+      if (!idValido(id) || !esObjeto(h) || typeof h.texto !== 'string') continue;
+      datos.habituales[id] = limpiar({ ...h, comprado: Number(h.comprado) || 0 });
+    }
+  } else {
+    delete datos.habituales; // Lo ha escrito una versión anterior, que no los conoce: no es que se hayan borrado.
+  }
   return { datos, rev: Number(crudo.rev) || 0 };
 }
 
@@ -48,7 +56,12 @@ export function escribirArchivo(datos, rev) {
     Object.fromEntries(Object.entries(mapa).sort(([, a], [, b]) => (a[campo] ?? 0) - (b[campo] ?? 0)));
   return (
     JSON.stringify(
-      { rev, listas: ordenar(datos.listas, 'creada'), articulos: ordenar(datos.articulos, 'creado') },
+      {
+        rev,
+        listas: ordenar(datos.listas, 'creada'),
+        articulos: ordenar(datos.articulos, 'creado'),
+        habituales: ordenar(datos.habituales, 'comprado'),
+      },
       null,
       2,
     ) + '\n'
@@ -65,6 +78,7 @@ export function escribirArchivo(datos, rev) {
 export function fusionar(base, local, remoto) {
   const listas = fusionarMapa(base.listas, local.listas, remoto.listas);
   const articulos = fusionarMapa(base.articulos, local.articulos, remoto.articulos);
+  const habituales = fusionarMapa(base.habituales, local.habituales, remoto.habituales ?? base.habituales);
 
   // Un artículo nunca se queda sin lista: si la borraron mientras tanto, vuelve.
   for (const a of Object.values(articulos)) {
@@ -74,7 +88,7 @@ export function fusionar(base, local, remoto) {
       remoto.listas[a.lista] ??
       base.listas[a.lista] ?? { nombre: 'Sin nombre', creada: a.creado };
   }
-  return { listas, articulos };
+  return { listas, articulos, habituales };
 }
 
 function fusionarMapa(base, local, remoto) {
@@ -107,7 +121,10 @@ function mismoMapa(a, b) {
   return ids.length === Object.keys(b).length && ids.every((id) => b[id] && mismoRegistro(a[id], b[id]));
 }
 
-export const iguales = (a, b) => mismoMapa(a.listas, b.listas) && mismoMapa(a.articulos, b.articulos);
+export const iguales = (a, b) =>
+  mismoMapa(a.listas, b.listas) &&
+  mismoMapa(a.articulos, b.articulos) &&
+  mismoMapa(a.habituales ?? {}, b.habituales ?? {});
 
 /**
  * Al unirse por primera vez a una lista compartida, «Mercadona» de este dispositivo
@@ -122,11 +139,11 @@ export function unirPorNombre(local, remoto) {
     if (destino) cambio[id] = destino;
     else listas[id] = l;
   }
-  const articulos = {};
-  for (const [id, a] of Object.entries(local.articulos)) {
-    articulos[id] = cambio[a.lista] ? { ...a, lista: cambio[a.lista] } : a;
-  }
-  return { listas, articulos };
+  const recolocar = (mapa) =>
+    Object.fromEntries(
+      Object.entries(mapa).map(([id, r]) => [id, cambio[r.lista] ? { ...r, lista: cambio[r.lista] } : r]),
+    );
+  return { listas, articulos: recolocar(local.articulos), habituales: recolocar(local.habituales) };
 }
 
 export const fotosDe = (datos) =>

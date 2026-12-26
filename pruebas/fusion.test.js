@@ -9,6 +9,7 @@ const base = {
     pan: { lista: 'm', texto: 'Pan', creado: 2 },
     tiritas: { lista: 'f', texto: 'Tiritas', creado: 3 },
   },
+  habituales: { cafe: { lista: 'm', texto: 'Café', comprado: 1 } },
 };
 const con = (f) => {
   const copia = structuredClone(base);
@@ -79,10 +80,12 @@ test('al unirse, las listas con el mismo nombre pasan a ser la misma', () => {
   const local = {
     listas: { x: { nombre: ' mercadona', creada: 9 }, y: { nombre: 'Lidl', creada: 10 } },
     articulos: { sal: { lista: 'x', texto: 'Sal', creado: 9 } },
+    habituales: { te: { lista: 'x', texto: 'Té', comprado: 9 } },
   };
   const fusion = fusionar(vacio(), unirPorNombre(local, base), base);
   assert.deepEqual(Object.keys(fusion.listas).sort(), ['f', 'm', 'y']);
   assert.equal(fusion.articulos.sal.lista, 'm');
+  assert.equal(fusion.habituales.te.lista, 'm');
 });
 
 test('el archivo se escribe y se lee sin perder nada', () => {
@@ -105,4 +108,23 @@ test('se descartan identificadores que podrían salirse de la carpeta de fotos',
   const { articulos } = leerArchivo(texto).datos;
   assert.deepEqual(Object.keys(articulos), ['a']);
   assert.equal(articulos.a.foto, undefined);
+});
+
+test('lo comprado por cada uno se junta', () => {
+  const local = con((d) => (d.habituales.pan = { lista: 'm', texto: 'Pan', comprado: 2 }));
+  const remoto = con((d) => (d.habituales.gasas = { lista: 'f', texto: 'Gasas', comprado: 3 }));
+  assert.deepEqual(Object.keys(fusionar(base, local, remoto).habituales).sort(), ['cafe', 'gasas', 'pan']);
+});
+
+test('si guarda alguien con la versión anterior, no se pierde lo comprado', () => {
+  const { rev, listas, articulos } = JSON.parse(escribirArchivo(base, 7));
+  const remoto = leerArchivo(JSON.stringify({ rev, listas, articulos })).datos;
+  const fusion = fusionar(base, base, remoto);
+  assert.ok(iguales(fusion, base));
+  assert.equal(iguales(fusion, remoto), false, 'hay que volver a guardarlo');
+});
+
+test('un archivo de la versión anterior no obliga a guardar si no hay nada comprado', () => {
+  const remoto = leerArchivo('{"rev":1,"listas":{},"articulos":{}}').datos;
+  assert.ok(iguales(fusionar(vacio(), vacio(), remoto), remoto));
 });

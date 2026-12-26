@@ -3,6 +3,7 @@
 import * as almacen from './almacen.js';
 import * as fotos from './fotos.js';
 import { FUTURAS, fotosDe, normal } from './fusion.js';
+import { sugerir } from './habituales.js';
 import * as sincro from './sincro.js';
 
 const SUGERENCIAS = ['Supermercado', 'Frutería', 'Farmacia', 'Ferretería'];
@@ -166,11 +167,26 @@ function crearSeccion(id) {
   $('.editar-lista', seccion).append(lapiz());
   $('.editar-lista', seccion).onclick = () => abrirLista(id);
   $('.comprado button', seccion).onclick = () => {
-    const ids = almacen.articulosDe(id).filter((a) => a.hecho).map((a) => a.id);
-    borrarConDeshacer(ids, ids.length === 1 ? '1 artículo quitado' : `${ids.length} artículos quitados`);
+    const borrado = almacen.quitarComprado(id);
+    const cuantos = Object.keys(borrado.articulos).length;
+    avisar(cuantos === 1 ? '1 artículo quitado' : `${cuantos} artículos quitados`, () => almacen.restaurar(borrado));
   };
-  $('form', seccion).onsubmit = (e) => anadirDesde(e, id);
+  $('.anadir', seccion).onsubmit = (e) => anadirDesde(e, id);
+  $('.anadir input', seccion).oninput = () => pintarHabituales(seccion, id);
+  $('.habituales', seccion).onmousedown = (e) => e.preventDefault(); // Que no se cierre el teclado.
   return seccion;
+}
+
+/** Junto a lo que se escribe, lo ya comprado que coincide: se añade de un toque. */
+function pintarHabituales(seccion, id) {
+  const campo = $('.anadir input', seccion);
+  const nombres = sugerir(almacen.datos(), id, campo.value);
+  $('.habituales', seccion).hidden = nombres.length === 0;
+  rellenar($('.habituales', seccion), nombres, (nombre) =>
+    el('button', { type: 'button', onclick: () => {
+      campo.value = nombre;
+      campo.form.requestSubmit();
+    } }, nombre));
 }
 
 function rellenar(ul, elementos, crear) {
@@ -272,6 +288,7 @@ function anadirDesde(evento, lista) {
   const total = almacen.articulosDe(lista).length;
   const id = almacen.anadir(lista, campo.value);
   campo.value = '';
+  campo.dispatchEvent(new Event('input'));
   const nodo = $(`[data-id="${id}"]`);
   nodo?.scrollIntoView({ block: 'nearest' });
   if (almacen.articulosDe(lista).length === total) resaltar(nodo); // Ya estaba.
@@ -287,16 +304,36 @@ function borrarConDeshacer(ids, texto) {
   avisar(texto, () => almacen.restaurar(borrado));
 }
 
+const aviso = $('#aviso');
 let relojAviso;
+let hayVersionNueva = false;
+
 function avisar(texto, deshacer) {
-  const aviso = $('#aviso');
-  const ocultar = () => (aviso.hidden = true);
   aviso.replaceChildren(texto, deshacer
-    ? el('button', { type: 'button', onclick: () => { deshacer(); ocultar(); } }, 'Deshacer')
+    ? el('button', { type: 'button', onclick: () => { deshacer(); quitarAviso(); } }, 'Deshacer')
     : '');
   aviso.hidden = false;
   clearTimeout(relojAviso);
-  relojAviso = setTimeout(ocultar, deshacer ? 7000 : 3000);
+  relojAviso = setTimeout(quitarAviso, deshacer ? 7000 : 3000);
+}
+
+function quitarAviso() {
+  clearTimeout(relojAviso);
+  aviso.hidden = true;
+  if (hayVersionNueva) avisarVersion();
+}
+
+/** Se queda hasta que se pulsa. Si hay otro aviso puesto, espera su turno. */
+function avisarVersion() {
+  hayVersionNueva = true;
+  if (!aviso.hidden) return;
+  aviso.replaceChildren('Hay versión nueva',
+    el('button', { type: 'button', onclick: () => location.reload() }, 'Actualizar'),
+    el('button', { type: 'button', className: 'cerrar', 'aria-label': 'Ahora no', onclick: () => {
+      hayVersionNueva = false;
+      quitarAviso();
+    } }, '×'));
+  aviso.hidden = false;
 }
 
 // --- Ventana de artículo ---
@@ -643,4 +680,23 @@ addEventListener('hashchange', mirarInvitacion);
 fotos.limpiarSobrantes(fotosDe(almacen.datos())).catch(() => {});
 
 navigator.storage?.persist?.(); // Que el navegador no borre los datos si le falta espacio.
-navigator.serviceWorker?.register('sw.js');
+
+// --- Versión nueva ---
+// sw.js la busca al abrir la aplicación. Si se ha dejado abierta, también al volver a ella.
+
+const { serviceWorker } = navigator;
+let ultimaBusqueda = Date.now();
+
+async function buscarVersion() {
+  if (document.hidden || Date.now() - ultimaBusqueda < 10 * 60_000) return;
+  ultimaBusqueda = Date.now();
+  const registro = await serviceWorker.ready;
+  registro.active.postMessage('buscar-version');
+  await registro.update().catch(() => {}); // Sin conexión: ya se buscará.
+}
+
+if (serviceWorker) {
+  serviceWorker.addEventListener('message', ({ data }) => data === 'version-nueva' && avisarVersion());
+  document.addEventListener('visibilitychange', buscarVersion);
+  serviceWorker.register('sw.js');
+}

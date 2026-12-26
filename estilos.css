@@ -257,6 +257,11 @@ main, main > section { flex: 1; display: flex; flex-direction: column; }
   line-height: 1;
 }
 ::placeholder { color: var(--gris); opacity: 1; }
+
+/* Lo ya comprado que coincide con lo que se escribe. En el móvil va encima del campo, junto al teclado. */
+.lista .anadir { flex-wrap: wrap; }
+.anadir .habituales { order: -1; flex: 0 0 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.anadir .habituales button { flex: none; display: block; max-width: 75%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fila, .tarjeta { scroll-margin: 124px 0 88px; }
 
 /* Bienvenida */
@@ -376,10 +381,12 @@ ol a { font-weight: 600; }
   color: var(--papel);
 }
 .aviso button { min-height: 44px; padding: 0 6px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.aviso .cerrar { min-width: 44px; margin-right: -14px; font-size: 1.375rem; font-weight: 400; text-decoration: none; }
 
 /* Pantalla ancha: todas las listas a la vista para gestionarlas. */
 
 @media (max-width: 759px) {
+  body:has(.activa .habituales:not([hidden])) .aviso { bottom: calc(136px + env(safe-area-inset-bottom)); }
   .lista:not(.activa), .nueva-columna, .dentro .inicio, #vista-compra:not(.dentro) .columnas { display: none; }
 }
 
@@ -401,6 +408,8 @@ ol a { font-weight: 600; }
   .lista .anadir { position: static; order: 0; margin: 0; padding: 12px 0 0; }
   .lista .anadir > input, .lista .anadir > button { height: 44px; }
   .lista .anadir > button { width: 44px; }
+  .anadir .habituales { order: 1; flex-wrap: wrap; }
+  .anadir .habituales button { max-width: 100%; }
   .fila label { min-height: 48px; padding: 8px 0; }
   .nueva-columna {
     min-height: 44px;

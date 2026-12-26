@@ -1,6 +1,7 @@
 // Datos en este dispositivo. Todo se guarda aquí primero; la sincronización va detrás.
 
 import { fusionar, iguales, limpiar, normal, unirPorNombre, vacio } from './fusion.js';
+import { recordar } from './habituales.js';
 
 const CLAVE = 'compra:datos';
 
@@ -12,7 +13,9 @@ const oyentes = new Set();
 
 function cargar() {
   try {
-    return { ...inicial(), ...JSON.parse(localStorage.getItem(CLAVE)) };
+    const guardado = { ...inicial(), ...JSON.parse(localStorage.getItem(CLAVE)) };
+    // Lo guardado por una versión anterior puede no tener todos los apartados.
+    return { ...guardado, local: { ...vacio(), ...guardado.local }, base: { ...vacio(), ...guardado.base } };
   } catch {
     return inicial();
   }
@@ -110,6 +113,21 @@ export function borrarArticulos(ids) {
   for (const id of ids) if (estado.local.articulos[id]) borrado.articulos[id] = estado.local.articulos[id];
   cambiar((d) => {
     for (const id of ids) delete d.articulos[id];
+  });
+  return borrado;
+}
+
+/** Quita lo comprado de una lista y lo recuerda, para sugerirlo la próxima vez. */
+export function quitarComprado(lista) {
+  const borrado = { listas: {}, articulos: {} };
+  for (const [id, a] of Object.entries(estado.local.articulos)) {
+    if (a.lista === lista && a.hecho) borrado.articulos[id] = a;
+  }
+  cambiar((d) => {
+    for (const [id, a] of Object.entries(borrado.articulos)) {
+      delete d.articulos[id];
+      recordar(d.habituales, id, a);
+    }
   });
   return borrado;
 }

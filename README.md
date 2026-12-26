@@ -2,7 +2,7 @@
 
 Una lista por tienda, compartida, que funciona también sin cobertura. La misma web sirve para el móvil (se instala como una aplicación) y para el ordenador, donde se ven todas las listas a la vez.
 
-- **Compra**: una lista por tienda. En el móvil se entra en cada una desde **Inicio**, y la flecha **←**, la casa y el «atrás» del móvil vuelven siempre a Inicio; en el ordenador se ven todas a la vez. Toca un artículo para marcarlo; «Quitar» limpia lo comprado.
+- **Compra**: una lista por tienda. En el móvil se entra en cada una desde **Inicio**, y la flecha **←**, la casa y el «atrás» del móvil vuelven siempre a Inicio; en el ordenador se ven todas a la vez. Toca un artículo para marcarlo; «Quitar» limpia lo comprado. Al escribir, sugiere lo que ya se ha comprado otras veces.
 - **Futuras**: lo que quieres comprar más adelante, con foto, nota o enlace. Cuando toque, ábrelo y cámbialo a una tienda.
 - **+ Nueva lista** crea una tienda con el nombre que quieras. El **lápiz** cambia o elimina una lista o un artículo.
 
@@ -16,6 +16,8 @@ No hay servidor ni base de datos: son archivos HTML que se ejecutan en tu móvil
 | `lista-compra-datos` | **Privado** | `lista.json` (texto, se puede leer y editar a mano) y la carpeta `fotos/` |
 
 Cada móvil guarda su copia y envía los cambios al momento; los de los demás llegan en unos 15 segundos mientras la aplicación está abierta. Si dos personas cambian cosas a la vez, se juntan los cambios de ambas.
+
+Lo que se compra se recuerda en `lista.json`, en `habituales` (los últimos 300 artículos distintos), así que las sugerencias son las mismas en todos los dispositivos. Para que deje de sugerir algo, borra ahí su entrada.
 
 ## 1. Publicar la aplicación
 
@@ -50,5 +52,7 @@ Sin dependencias ni compilación. Hace falta Node 22.
 ```sh
 npm run demo   # con un GitHub simulado: repositorio demo/lista, llave prueba
 npm start      # conectada al GitHub real
-npm test       # pruebas de la fusión de cambios
+npm test       # pruebas de la fusión de cambios y de las sugerencias
 ```
+
+Para publicar una versión basta con subir los cambios: quien tenga la aplicación abierta verá «Hay versión nueva · Actualizar». Si añades un archivo, apúntalo también en la lista `ARCHIVOS` de `sw.js`.
