@@ -2,7 +2,7 @@
 
 Una lista por tienda, compartida, que funciona también sin cobertura. La misma web sirve para el móvil (se instala como una aplicación) y para el ordenador, donde se ven todas las listas a la vez.
 
-- **Compra**: una lista por tienda. En el móvil se entra en cada una y se vuelve con la flecha **←**; en el ordenador se ven todas. Toca un artículo para marcarlo; «Quitar» limpia lo comprado.
+- **Compra**: una lista por tienda. En el móvil se entra en cada una desde **Inicio**, y la flecha **←**, la casa y el «atrás» del móvil vuelven siempre a Inicio; en el ordenador se ven todas a la vez. Toca un artículo para marcarlo; «Quitar» limpia lo comprado.
 - **Futuras**: lo que quieres comprar más adelante, con foto, nota o enlace. Cuando toque, ábrelo y cámbialo a una tienda.
 - **+ Nueva lista** crea una tienda con el nombre que quieras. El **lápiz** cambia o elimina una lista o un artículo.
 

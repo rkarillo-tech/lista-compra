@@ -21,7 +21,7 @@
 
   <header class="barra" hidden>
     <nav class="vistas" aria-label="Secciones">
-      <button type="button" data-vista="compra">Compra</button>
+      <button type="button" data-vista="compra"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.5L12 4l8.5 7.5M6 9.5V20h12V9.5"/></svg>Inicio</button>
       <button type="button" data-vista="futuras">Futuras</button>
     </nav>
     <div role="status"><button type="button" id="estado" class="estado" hidden></button></div>
@@ -29,21 +29,27 @@
   </header>
 
   <main hidden>
-    <section id="vista-compra" aria-label="Compra">
-      <nav id="indice" class="indice" aria-label="Tus listas">
-        <ul></ul>
-        <button type="button" class="nueva">+ Nueva lista</button>
-      </nav>
-      <div id="columnas" class="columnas"></div>
-      <div id="bienvenida" class="bienvenida" hidden>
+    <section id="vista-compra" aria-label="Inicio">
+      <div class="inicio">
         <h1>¿Dónde compras?</h1>
-        <p>Crea una lista para cada sitio, con el nombre que quieras. Podrás añadir más, cambiarlas o eliminarlas.</p>
-        <div id="sugerencias" class="opciones"></div>
-        <button type="button" id="tengo-invitacion" class="discreto">Me han pasado una invitación</button>
+        <nav id="indice" class="indice" aria-label="Tus listas">
+          <ul></ul>
+          <button type="button" class="nueva">+ Nueva lista</button>
+        </nav>
+        <div id="bienvenida" class="bienvenida" hidden>
+          <p>Crea una lista para cada sitio, con el nombre que quieras. Podrás añadir más, cambiarlas o eliminarlas.</p>
+          <div id="sugerencias" class="opciones"></div>
+          <button type="button" id="tengo-invitacion" class="discreto">Me han pasado una invitación</button>
+        </div>
       </div>
+      <div id="columnas" class="columnas"></div>
     </section>
 
     <section id="vista-futuras" aria-label="Futuras compras" hidden>
+      <header class="encabezado">
+        <button type="button" class="icono volver" aria-label="Volver a Inicio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 5.5L4.5 12l6.5 6.5"/></svg></button>
+        <h2><span class="etiqueta">Futuras</span></h2>
+      </header>
       <p id="sin-futuras" class="nada">Guarda aquí lo que quieras comprar más adelante, con foto si te ayuda.</p>
       <ul id="tarjetas" class="tarjetas"></ul>
       <form id="anadir-futura" class="anadir">
@@ -65,10 +71,8 @@
 
   <template id="plantilla-lista">
     <section class="lista">
-      <header>
-        <button type="button" class="icono volver" aria-label="Volver a todas las listas">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 5.5L4.5 12l6.5 6.5"/></svg>
-        </button>
+      <header class="encabezado">
+        <button type="button" class="icono volver" aria-label="Volver a Inicio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 5.5L4.5 12l6.5 6.5"/></svg></button>
         <h2><span class="etiqueta"></span></h2>
         <button type="button" class="icono editar-lista"></button>
       </header>

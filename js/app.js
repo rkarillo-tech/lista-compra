@@ -21,48 +21,50 @@ function el(etiqueta, props, ...hijos) {
 
 // --- Qué se está viendo ---
 
-// En el móvil se ve el índice (lista: null) o una lista. En pantalla ancha, todas a la vez.
+// Hay una sola página principal, Inicio. En el móvil, desde ella se entra en una lista o en
+// Futuras; en pantalla ancha, Inicio ya muestra todas las listas abiertas.
+//
+// El historial nunca pasa de Inicio → pantalla → ventana. Así, desde cualquier sitio, la flecha,
+// la casa y el «atrás» del móvil o del navegador llevan a Inicio en un solo paso.
+
+const INICIO = { vista: 'compra', lista: null };
 const ancha = matchMedia('(min-width: 760px)');
-const ui = { vista: 'compra', lista: null, ...JSON.parse(localStorage.getItem('compra:vista') ?? '{}') };
-if (ancha.matches) ui.lista = null;
+const { vista, lista } = history.state ?? INICIO; // Al recargar se sigue donde se estaba.
+const ui = { vista, lista };
 
-const sitio = () => ({ vista: ui.vista, lista: ui.lista });
-const enIndice = () => ui.vista === 'compra' && !ui.lista;
+const enInicio = () => ui.vista === 'compra' && !ui.lista;
 
-function ver(cambios) {
-  const nuevo = { ...sitio(), ...cambios };
-  if (nuevo.vista !== ui.vista || nuevo.lista !== ui.lista) {
-    const estado = { ...nuevo, desdeIndice: enIndice() };
-    // Una ventana que se cierra no es un sitio al que volver: se sustituye.
-    if (history.state?.dialogo) history.replaceState(estado, '');
-    else history.pushState(estado, '');
-  }
-  mostrar(nuevo);
+function ver(destino) {
+  if (destino.vista === ui.vista && destino.lista === ui.lista) return scrollTo(0, 0);
+  if (destino === INICIO) return irAInicio();
+  const desdeInicio = enInicio();
+  const estado = { ...destino, sobreInicio: desdeInicio || Boolean(history.state?.sobreInicio) };
+  // De una pantalla a otra, o al cerrarse una ventana, se sustituye el paso en vez de añadir otro.
+  if (desdeInicio && !history.state?.dialogo) history.pushState(estado, '');
+  else history.replaceState(estado, '');
+  mostrar(destino);
+}
+
+function irAInicio() {
+  const { dialogo, sobreInicio } = history.state ?? {};
+  mostrar(INICIO);
+  if (dialogo) return; // Hay una ventana cerrándose: al quitarse del historial, `popstate` termina el camino.
+  if (sobreInicio) history.back();
+  else history.replaceState(INICIO, '');
 }
 
 function mostrar({ vista, lista }) {
   Object.assign(ui, { vista, lista });
-  localStorage.setItem('compra:vista', JSON.stringify(sitio()));
   pintar();
   scrollTo(0, 0);
 }
 
-const entrar = (id) => ver({ vista: 'compra', lista: ancha.matches ? null : id });
-
-/** La flecha de cada lista. Si se venía del índice, retrocede en vez de añadir otro paso. */
-function volverAlIndice() {
-  if (!ui.lista) return;
-  if (history.state?.desdeIndice) history.back();
-  else ver({ lista: null });
-}
-
-// El botón o gesto «atrás» del móvil y la flecha del navegador hacen lo mismo que la de la
-// aplicación, y además cierran la ventana que esté abierta.
+const entrar = (id) => ver(ancha.matches ? INICIO : { vista: 'compra', lista: id });
 
 let faltaVolver = false; // Hay una ventana en el historial que aún no se ha quitado.
 
 function abrir(dialogo) {
-  history.pushState({ ...sitio(), dialogo: true }, '');
+  history.pushState({ ...ui, dialogo: true }, '');
   faltaVolver = true;
   dialogo.showModal();
 }
@@ -78,18 +80,12 @@ addEventListener('popstate', ({ state }) => {
   const abierto = $('dialog[open]');
   if (abierto) {
     faltaVolver = false;
-    return abierto.close();
+    abierto.close();
   }
   if (!state) return;
-  if (state.dialogo) return history.back();
-  if (state.vista === ui.vista && state.lista === ui.lista) return;
-  if (state.lista && !almacen.datos().listas[state.lista]) {
-    // Esa lista ya no existe: se vuelve al índice.
-    if (state.desdeIndice) return history.back();
-    history.replaceState({ vista: state.vista, lista: null }, '');
-    return mostrar({ vista: state.vista, lista: null });
-  }
-  mostrar(state);
+  if (state.dialogo) return history.back(); // Se ha ido «adelante» a una ventana ya cerrada.
+  if (state.lista && !almacen.datos().listas[state.lista]) return irAInicio(); // Esa lista ya no existe.
+  if (state.vista !== ui.vista || state.lista !== ui.lista) mostrar(state);
 });
 
 // --- Pintado ---
@@ -99,13 +95,14 @@ const secciones = new Map(); // id de lista -> <section>
 const firmas = new WeakMap(); // <ul> -> contenido pintado, para no repetirlo
 
 function pintar() {
+  const listas = almacen.listas();
+  // La lista que se estaba viendo ya no existe: la ha borrado alguien, aquí o en otro dispositivo.
+  if (ui.lista && !listas.some((l) => l.id === ui.lista)) return irAInicio();
   const antes = posiciones();
   const foco = focoActual();
-  const listas = almacen.listas();
-  if (!listas.some((l) => l.id === ui.lista)) ui.lista = null;
 
   for (const boton of document.querySelectorAll('[data-vista]')) {
-    if (boton.dataset.vista === ui.vista) boton.setAttribute('aria-current', 'page');
+    if (boton.dataset.vista === ui.vista && !ui.lista) boton.setAttribute('aria-current', 'page');
     else boton.removeAttribute('aria-current');
   }
   $('#vista-compra').hidden = ui.vista !== 'compra';
@@ -165,7 +162,7 @@ function pintarColumnas(listas) {
 
 function crearSeccion(id) {
   const seccion = $('#plantilla-lista').content.cloneNode(true).firstElementChild;
-  $('.volver', seccion).onclick = volverAlIndice;
+  $('.volver', seccion).onclick = () => ver(INICIO);
   $('.editar-lista', seccion).append(lapiz());
   $('.editar-lista', seccion).onclick = () => abrirLista(id);
   $('.comprado button', seccion).onclick = () => {
@@ -452,7 +449,6 @@ function sugerencias() {
       dLista.close();
       const id = crearLista(nombre);
       avisar(`${nombre}: lista creada`, () => {
-        if (ui.lista === id) volverAlIndice();
         almacen.borrarLista(id);
       });
     } }, nombre));
@@ -585,7 +581,7 @@ let invitacion;
 function mirarInvitacion() {
   if (!location.hash.startsWith('#unir=')) return;
   invitacion = sincro.leerInvitacion(location.hash);
-  history.replaceState(sitio(), '', location.pathname); // La llave no se queda en el historial.
+  history.replaceState(history.state ?? { ...ui }, '', location.pathname); // La llave no se queda en el historial.
   if (!invitacion) return avisar('La invitación está incompleta. Pide que te la envíen otra vez.');
   const { repo } = sincro.leerEstado();
   $('#texto-unirse').textContent =
@@ -607,9 +603,9 @@ $('form', dUnirse).onsubmit = async (e) => {
 // --- Arranque ---
 
 for (const boton of document.querySelectorAll('[data-vista]')) {
-  // «Compra» lleva siempre a todas las listas.
-  boton.onclick = () => ver(boton.dataset.vista === 'compra' ? { vista: 'compra', lista: null } : { vista: 'futuras' });
+  boton.onclick = () => ver(boton.dataset.vista === 'compra' ? INICIO : { vista: 'futuras', lista: null });
 }
+$('#vista-futuras .volver').onclick = () => ver(INICIO);
 $('#indice .nueva').onclick = () => abrirLista();
 $('#anadir-futura').onsubmit = (e) => anadirDesde(e, FUTURAS);
 $('#estado').onclick = () => abrirCompartir();
@@ -635,15 +631,13 @@ almacen.alCambiar(pintar);
 sincro.iniciar(pintarEstado);
 $('#sin-arrancar').remove();
 $('.barra').hidden = $('main').hidden = false;
+if (!history.state) history.replaceState(INICIO, '');
+else if (history.state.dialogo) history.back(); // Se ha recargado con una ventana abierta.
 pintar();
 pintarEstado();
-if (!history.state && ui.lista && ui.vista === 'compra' && !location.hash) {
-  // Se abre por la última lista que se estaba usando: «atrás» lleva al índice, no fuera.
-  history.replaceState({ vista: 'compra', lista: null }, '');
-  history.pushState({ ...sitio(), desdeIndice: true }, '');
-} else {
-  history.replaceState({ ...sitio(), desdeIndice: Boolean(ui.lista && history.state?.desdeIndice) }, '');
-}
+const alEnsanchar = () => ancha.matches && ui.lista && irAInicio(); // Al girar una tableta, por ejemplo.
+ancha.addEventListener('change', alEnsanchar);
+alEnsanchar();
 mirarInvitacion();
 addEventListener('hashchange', mirarInvitacion);
 fotos.limpiarSobrantes(fotosDe(almacen.datos())).catch(() => {});
