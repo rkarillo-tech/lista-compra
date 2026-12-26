@@ -59,6 +59,15 @@ async function traer() {
   for (const pagina of await self.clients.matchAll({ includeUncontrolled: true })) pagina.postMessage('version-nueva');
 }
 
+// GitHub da cada archivo por bueno durante 10 minutos. Sin esto, al pulsar «Actualizar» en ese rato el navegador
+// reutilizaría el programa anterior, que aún tiene en memoria, con la página nueva.
+function sinCaducidad(respuesta) {
+  const headers = new Headers(respuesta.headers);
+  headers.set('Cache-Control', 'no-cache');
+  headers.delete('Expires');
+  return new Response(respuesta.body, { status: respuesta.status, headers });
+}
+
 self.addEventListener('install', (e) => {
   self.skipWaiting();
   e.waitUntil(renovar());
@@ -85,6 +94,6 @@ self.addEventListener('fetch', (e) => {
   }
   const limpia = url.split(/[?#]/)[0].replace(/index\.html$/, '');
   e.respondWith(
-    caches.open(CACHE).then((c) => c.match(limpia)).then((guardado) => guardado ?? fetch(e.request)),
+    caches.open(CACHE).then((c) => c.match(limpia)).then((guardado) => (guardado ? sinCaducidad(guardado) : fetch(e.request))),
   );
 });
