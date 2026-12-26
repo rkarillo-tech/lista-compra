@@ -12,21 +12,49 @@ const ARCHIVOS = [
   'iconos/icono.svg', 'iconos/icono-180.png', 'iconos/icono-192.png', 'iconos/icono-512.png',
 ];
 const ESPERA = 3000; // Da tiempo a que la página termine de cargarse antes de cambiarle los archivos.
+// Durante un rato tras publicar, unos servidores de GitHub dan ya lo nuevo y otros aún lo anterior.
+const REPASO = 20_000; // Si parece que pasa eso, se vuelve a mirar una vez.
+const MARGEN = 15_000; // Todos los archivos de una publicación llevan la misma fecha, segundo arriba o abajo.
+const PROPAGACION = 10 * 60_000; // GitHub no guarda copias más tiempo que este.
 
 let enCurso = null;
 const renovar = () => (enCurso ??= traer().finally(() => (enCurso = null)));
+
+const pausa = (ms) => new Promise((listo) => setTimeout(listo, ms));
+
+const leer = () => Promise.all(ARCHIVOS.map(async (archivo) => {
+  const respuesta = await fetch(archivo, { cache: 'no-cache' });
+  if (!respuesta.ok) throw new Error(`${archivo}: ${respuesta.status}`);
+  const fecha = (cabecera) => Date.parse(respuesta.headers.get(cabecera));
+  return { archivo, respuesta, texto: await respuesta.clone().text(), publicado: fecha('Last-Modified'), hora: fecha('Date') };
+}));
+
+function aMedioPublicar(leidos) {
+  const fechas = leidos.map((l) => l.publicado).filter(Boolean);
+  const ultima = Math.max(...fechas);
+  const ahora = Math.max(...leidos.map((l) => l.hora || Date.now()));
+  return ultima - Math.min(...fechas) > MARGEN && ahora - ultima < PROPAGACION;
+}
+
+async function leerSinMezclas() {
+  let leidos = await leer();
+  if (aMedioPublicar(leidos)) {
+    await pausa(REPASO);
+    leidos = await leer();
+    if (aMedioPublicar(leidos)) throw new Error('Se está publicando: se mirará la próxima vez.');
+  }
+  return leidos;
+}
 
 async function traer() {
   const cache = await caches.open(CACHE);
   const habiaVersion = Boolean(await cache.match('./'));
   const cambios = [];
-  await Promise.all(ARCHIVOS.map(async (archivo) => {
-    const nuevo = await fetch(archivo, { cache: 'no-cache' });
-    if (!nuevo.ok) throw new Error(`${archivo}: ${nuevo.status}`);
-    const guardado = await cache.match(archivo);
-    if ((await nuevo.clone().text()) !== (await guardado?.text())) cambios.push([archivo, nuevo]);
-  }));
-  await Promise.all(cambios.map(([archivo, nuevo]) => cache.put(archivo, nuevo)));
+  for (const leido of await leerSinMezclas()) {
+    const guardado = await cache.match(leido.archivo);
+    if (leido.texto !== (await guardado?.text())) cambios.push(leido);
+  }
+  await Promise.all(cambios.map(({ archivo, respuesta }) => cache.put(archivo, respuesta)));
   if (!habiaVersion || !cambios.length) return;
   for (const pagina of await self.clients.matchAll({ includeUncontrolled: true })) pagina.postMessage('version-nueva');
 }
@@ -53,7 +81,7 @@ self.addEventListener('fetch', (e) => {
   // Lo que va a GitHub no pasa por aquí: ni la lista ni la llave se guardan en esta caché.
   if (method !== 'GET' || headers.has('Authorization') || !url.startsWith(self.registration.scope)) return;
   if (mode === 'navigate') {
-    e.waitUntil(new Promise((listo) => setTimeout(listo, ESPERA)).then(renovar).catch(() => {}));
+    e.waitUntil(pausa(ESPERA).then(renovar).catch(() => {}));
   }
   const limpia = url.split(/[?#]/)[0].replace(/index\.html$/, '');
   e.respondWith(
