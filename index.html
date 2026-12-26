@@ -30,10 +30,10 @@
 
   <main hidden>
     <section id="vista-compra" aria-label="Compra">
-      <div class="fila-tiendas">
-        <nav id="tiendas" class="tiendas" aria-label="Listas"></nav>
-        <button type="button" id="editar-activa" class="icono" aria-label="Cambiar el nombre o eliminar esta lista"></button>
-      </div>
+      <nav id="indice" class="indice" aria-label="Tus listas">
+        <ul></ul>
+        <button type="button" class="nueva">+ Nueva lista</button>
+      </nav>
       <div id="columnas" class="columnas"></div>
       <div id="bienvenida" class="bienvenida" hidden>
         <h1>¿Dónde compras?</h1>
@@ -66,8 +66,11 @@
   <template id="plantilla-lista">
     <section class="lista">
       <header>
+        <button type="button" class="icono volver" aria-label="Volver a todas las listas">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 5.5L4.5 12l6.5 6.5"/></svg>
+        </button>
         <h2><span class="etiqueta"></span></h2>
-        <button type="button" class="icono"></button>
+        <button type="button" class="icono editar-lista"></button>
       </header>
       <ul class="pendientes"></ul>
       <p class="nada">Nada pendiente.</p>

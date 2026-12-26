@@ -21,32 +21,48 @@ function el(etiqueta, props, ...hijos) {
 
 // --- Qué se está viendo ---
 
+// En el móvil se ve el índice (lista: null) o una lista. En pantalla ancha, todas a la vez.
+const ancha = matchMedia('(min-width: 760px)');
 const ui = { vista: 'compra', lista: null, ...JSON.parse(localStorage.getItem('compra:vista') ?? '{}') };
+if (ancha.matches) ui.lista = null;
+
+const sitio = () => ({ vista: ui.vista, lista: ui.lista });
+const enIndice = () => ui.vista === 'compra' && !ui.lista;
 
 function ver(cambios) {
-  const nueva = { vista: ui.vista, lista: ui.lista, ...cambios };
-  if (nueva.vista !== ui.vista || nueva.lista !== ui.lista) {
-    // Una ventana que se cierra, o la bienvenida, no son sitios a los que volver.
-    const sustituye = history.state?.dialogo || (nueva.lista && !ui.lista);
-    history[sustituye ? 'replaceState' : 'pushState'](nueva, '');
+  const nuevo = { ...sitio(), ...cambios };
+  if (nuevo.vista !== ui.vista || nuevo.lista !== ui.lista) {
+    const estado = { ...nuevo, desdeIndice: enIndice() };
+    // Una ventana que se cierra no es un sitio al que volver: se sustituye.
+    if (history.state?.dialogo) history.replaceState(estado, '');
+    else history.pushState(estado, '');
   }
-  mostrar(nueva);
+  mostrar(nuevo);
 }
 
-function mostrar(nueva) {
-  Object.assign(ui, nueva);
-  localStorage.setItem('compra:vista', JSON.stringify(ui));
+function mostrar({ vista, lista }) {
+  Object.assign(ui, { vista, lista });
+  localStorage.setItem('compra:vista', JSON.stringify(sitio()));
   pintar();
   scrollTo(0, 0);
 }
 
-// «Atrás» (el botón o el gesto del móvil, o la flecha del navegador) cierra la ventana
-// abierta y, si no hay ninguna, vuelve a la lista o sección anterior.
+const entrar = (id) => ver({ vista: 'compra', lista: ancha.matches ? null : id });
+
+/** La flecha de cada lista. Si se venía del índice, retrocede en vez de añadir otro paso. */
+function volverAlIndice() {
+  if (!ui.lista) return;
+  if (history.state?.desdeIndice) history.back();
+  else ver({ lista: null });
+}
+
+// El botón o gesto «atrás» del móvil y la flecha del navegador hacen lo mismo que la de la
+// aplicación, y además cierran la ventana que esté abierta.
 
 let faltaVolver = false; // Hay una ventana en el historial que aún no se ha quitado.
 
 function abrir(dialogo) {
-  history.pushState({ vista: ui.vista, lista: ui.lista, dialogo: true }, '');
+  history.pushState({ ...sitio(), dialogo: true }, '');
   faltaVolver = true;
   dialogo.showModal();
 }
@@ -68,9 +84,10 @@ addEventListener('popstate', ({ state }) => {
   if (state.dialogo) return history.back();
   if (state.vista === ui.vista && state.lista === ui.lista) return;
   if (state.lista && !almacen.datos().listas[state.lista]) {
-    // Esa lista ya no existe: este paso del historial pasa a ser lo que se está viendo.
-    history.replaceState({ vista: state.vista, lista: ui.lista }, '');
-    return mostrar({ vista: state.vista });
+    // Esa lista ya no existe: se vuelve al índice.
+    if (state.desdeIndice) return history.back();
+    history.replaceState({ vista: state.vista, lista: null }, '');
+    return mostrar({ vista: state.vista, lista: null });
   }
   mostrar(state);
 });
@@ -85,7 +102,7 @@ function pintar() {
   const antes = posiciones();
   const foco = focoActual();
   const listas = almacen.listas();
-  if (!listas.some((l) => l.id === ui.lista)) ui.lista = listas[0]?.id ?? null;
+  if (!listas.some((l) => l.id === ui.lista)) ui.lista = null;
 
   for (const boton of document.querySelectorAll('[data-vista]')) {
     if (boton.dataset.vista === ui.vista) boton.setAttribute('aria-current', 'page');
@@ -94,31 +111,26 @@ function pintar() {
   $('#vista-compra').hidden = ui.vista !== 'compra';
   $('#vista-futuras').hidden = ui.vista !== 'futuras';
   $('#bienvenida').hidden = listas.length > 0;
-  $('.fila-tiendas').hidden = listas.length === 0;
+  $('#indice').hidden = listas.length === 0;
   $('#columnas').hidden = listas.length === 0;
+  $('#vista-compra').classList.toggle('dentro', Boolean(ui.lista));
 
-  pintarTiendas(listas);
+  pintarIndice(listas);
   pintarColumnas(listas);
   pintarFuturas();
   animar(antes);
   recuperarFoco(foco);
 }
 
-function pintarTiendas(listas) {
-  const barra = $('#tiendas');
-  const cambiaActiva = barra.dataset.activa !== ui.lista;
-  barra.replaceChildren(
-    ...listas.map((l) => {
-      const n = almacen.articulosDe(l.id).filter((a) => !a.hecho).length;
-      const boton = el('button', { type: 'button', onclick: () => ver({ lista: l.id }) }, l.nombre,
-        n > 0 && el('span', { className: 'cuenta' }, String(n)));
-      if (l.id === ui.lista) boton.setAttribute('aria-current', 'true');
-      return boton;
-    }),
-    el('button', { type: 'button', className: 'nueva', onclick: () => abrirLista() }, '+ Nueva lista'),
-  );
-  barra.dataset.activa = ui.lista;
-  if (cambiaActiva) $('[aria-current]', barra)?.scrollIntoView({ block: 'nearest', inline: 'center' });
+function pintarIndice(listas) {
+  const entradas = listas.map(({ id, nombre }) => {
+    return { id, nombre, pendientes: almacen.articulosDe(id).filter((a) => !a.hecho).length };
+  });
+  rellenar($('#indice ul'), entradas, ({ id, nombre, pendientes }) =>
+    el('li', null,
+      el('button', { type: 'button', onclick: () => entrar(id) },
+        el('span', { className: 'nombre' }, nombre),
+        pendientes > 0 && el('span', { className: 'cuenta', 'aria-label': `${pendientes} por comprar` }, String(pendientes)))));
 }
 
 const nuevaColumna = el('button', { type: 'button', className: 'nueva-columna', onclick: () => abrirLista() }, '+ Nueva lista');
@@ -135,7 +147,7 @@ function pintarColumnas(listas) {
     const seccion = secciones.get(l.id);
     seccion.classList.toggle('activa', l.id === ui.lista);
     $('.etiqueta', seccion).textContent = l.nombre;
-    $('header .icono', seccion).setAttribute('aria-label', `Cambiar el nombre o eliminar ${l.nombre}`);
+    $('.editar-lista', seccion).setAttribute('aria-label', `Cambiar el nombre o eliminar ${l.nombre}`);
     $('.anadir input', seccion).setAttribute('aria-label', `Añadir a ${l.nombre}`);
 
     const todos = almacen.articulosDe(l.id);
@@ -153,8 +165,9 @@ function pintarColumnas(listas) {
 
 function crearSeccion(id) {
   const seccion = $('#plantilla-lista').content.cloneNode(true).firstElementChild;
-  $('header .icono', seccion).append(lapiz());
-  $('header .icono', seccion).onclick = () => abrirLista(id);
+  $('.volver', seccion).onclick = volverAlIndice;
+  $('.editar-lista', seccion).append(lapiz());
+  $('.editar-lista', seccion).onclick = () => abrirLista(id);
   $('.comprado button', seccion).onclick = () => {
     const ids = almacen.articulosDe(id).filter((a) => a.hecho).map((a) => a.id);
     borrarConDeshacer(ids, ids.length === 1 ? '1 artículo quitado' : `${ids.length} artículos quitados`);
@@ -163,11 +176,11 @@ function crearSeccion(id) {
   return seccion;
 }
 
-function rellenar(ul, articulos, crear) {
-  const firma = JSON.stringify(articulos);
+function rellenar(ul, elementos, crear) {
+  const firma = JSON.stringify(elementos);
   if (firmas.get(ul) === firma) return;
   firmas.set(ul, firma);
-  ul.replaceChildren(...articulos.map(crear));
+  ul.replaceChildren(...elementos.map(crear));
 }
 
 function fila(a) {
@@ -426,7 +439,7 @@ $('form', dLista).onsubmit = (e) => {
 
 function crearLista(nombre) {
   const id = almacen.crearLista(nombre);
-  ver({ vista: 'compra', lista: id });
+  entrar(id);
   $('.anadir input', secciones.get(id)).focus();
   return id;
 }
@@ -438,7 +451,10 @@ function sugerencias() {
     el('button', { type: 'button', onclick: () => {
       dLista.close();
       const id = crearLista(nombre);
-      avisar(`${nombre}: lista creada`, () => almacen.borrarLista(id));
+      avisar(`${nombre}: lista creada`, () => {
+        if (ui.lista === id) volverAlIndice();
+        almacen.borrarLista(id);
+      });
     } }, nombre));
 }
 
@@ -449,7 +465,7 @@ $('#borrar-lista').onclick = () => {
   const borrado = almacen.borrarLista(id);
   avisar(`${nombre}: lista eliminada`, () => {
     almacen.restaurar(borrado);
-    ver({ lista: id });
+    entrar(id);
   });
 };
 
@@ -569,7 +585,7 @@ let invitacion;
 function mirarInvitacion() {
   if (!location.hash.startsWith('#unir=')) return;
   invitacion = sincro.leerInvitacion(location.hash);
-  history.replaceState({ vista: ui.vista, lista: ui.lista }, '', location.pathname); // La llave no se queda en el historial.
+  history.replaceState(sitio(), '', location.pathname); // La llave no se queda en el historial.
   if (!invitacion) return avisar('La invitación está incompleta. Pide que te la envíen otra vez.');
   const { repo } = sincro.leerEstado();
   $('#texto-unirse').textContent =
@@ -591,9 +607,10 @@ $('form', dUnirse).onsubmit = async (e) => {
 // --- Arranque ---
 
 for (const boton of document.querySelectorAll('[data-vista]')) {
-  boton.onclick = () => ver({ vista: boton.dataset.vista });
+  // «Compra» lleva siempre a todas las listas.
+  boton.onclick = () => ver(boton.dataset.vista === 'compra' ? { vista: 'compra', lista: null } : { vista: 'futuras' });
 }
-$('#editar-activa').onclick = () => abrirLista(ui.lista);
+$('#indice .nueva').onclick = () => abrirLista();
 $('#anadir-futura').onsubmit = (e) => anadirDesde(e, FUTURAS);
 $('#estado').onclick = () => abrirCompartir();
 $('#compartir').onclick = () => abrirCompartir();
@@ -618,10 +635,15 @@ almacen.alCambiar(pintar);
 sincro.iniciar(pintarEstado);
 $('#sin-arrancar').remove();
 $('.barra').hidden = $('main').hidden = false;
-$('#editar-activa').append(lapiz());
 pintar();
 pintarEstado();
-history.replaceState({ vista: ui.vista, lista: ui.lista }, '');
+if (!history.state && ui.lista && ui.vista === 'compra' && !location.hash) {
+  // Se abre por la última lista que se estaba usando: «atrás» lleva al índice, no fuera.
+  history.replaceState({ vista: 'compra', lista: null }, '');
+  history.pushState({ ...sitio(), desdeIndice: true }, '');
+} else {
+  history.replaceState({ ...sitio(), desdeIndice: Boolean(ui.lista && history.state?.desdeIndice) }, '');
+}
 mirarInvitacion();
 addEventListener('hashchange', mirarInvitacion);
 fotos.limpiarSobrantes(fotosDe(almacen.datos())).catch(() => {});

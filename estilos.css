@@ -64,6 +64,7 @@ input:not([type]):focus-visible, input[type=password]:focus-visible, textarea:fo
   cursor: pointer;
 }
 .icono:hover { color: var(--tinta); }
+.icono svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; }
 
 .principal, .boton {
   min-height: 44px;
@@ -110,47 +111,60 @@ label:has(> input[type=file]:focus-visible) { outline: 2px solid var(--tinta); o
 
 main, main > section { flex: 1; display: flex; flex-direction: column; }
 
-/* Tiendas: en el móvil hacen de título y de navegación a la vez. */
+/* Inicio en el móvil: todas las listas. */
 
-.fila-tiendas {
-  position: sticky;
-  top: 0;
-  z-index: 2;
+.indice { padding: 12px var(--margen) 32px; }
+.indice button {
+  width: 100%;
+  min-height: 64px;
   display: flex;
   align-items: center;
-  background: var(--papel);
-  padding: 4px 10px 8px 0;
+  justify-content: space-between;
+  gap: 16px;
+  text-align: left;
 }
-.tiendas {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  gap: 4px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding: 4px var(--margen) 4px calc(var(--margen) - 10px);
-}
-.tiendas::-webkit-scrollbar { display: none; }
-.tiendas button {
+.indice li { border-bottom: 1px solid var(--linea); }
+.indice .nombre { min-width: 0; font-size: 1.375rem; font-weight: 700; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.indice .cuenta {
   flex: none;
-  min-height: 44px;
-  padding: 0 10px;
+  min-width: 32px;
+  padding: 3px 9px;
   border-radius: 8px;
-  font-size: 1.375rem;
-  font-weight: 700;
-  letter-spacing: -.01em;
-  white-space: nowrap;
-  color: var(--gris);
+  background: var(--amarillo);
+  color: var(--sobre-amarillo);
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
-.tiendas button[aria-current] { background: var(--amarillo); color: var(--sobre-amarillo); }
-.tiendas .cuenta { font-size: .875rem; font-weight: 600; margin-left: 6px; font-variant-numeric: tabular-nums; }
-.tiendas .nueva { font-size: 1rem; font-weight: 400; letter-spacing: 0; }
+.indice .nueva { color: var(--gris); }
+.indice .nueva:hover { color: var(--tinta); }
 
 /* Listas */
 
 .columnas { flex: 1; display: flex; flex-direction: column; }
 .lista { flex: 1; display: flex; flex-direction: column; padding: 0 var(--margen); }
-.lista > header { display: none; }
+.lista > header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 0;
+  background: var(--papel);
+}
+.lista h2 { flex: 1; font-size: 1.375rem; letter-spacing: -.01em; min-width: 0; overflow-wrap: anywhere; }
+.etiqueta {
+  background: var(--amarillo);
+  color: var(--sobre-amarillo);
+  padding: 3px 10px;
+  border-radius: 8px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.volver { margin-left: -12px; color: var(--tinta); }
+.volver svg { width: 24px; height: 24px; stroke-width: 2; stroke-linecap: round; }
+.editar-lista { margin-right: -10px; }
 .lista > .nada { padding: 14px 0; }
 
 .fila { display: flex; align-items: center; border-bottom: 1px solid var(--linea); }
@@ -276,7 +290,6 @@ main, main > section { flex: 1; display: flex; flex-direction: column; }
 .tarjeta p { color: var(--gris); font-size: .875rem; overflow-wrap: anywhere; white-space: pre-line; }
 img:not([src]) { visibility: hidden; }
 .camara { margin-left: -10px; }
-.icono svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; }
 .camara svg { width: 26px; height: 26px; }
 
 /* Ventanas */
@@ -357,13 +370,13 @@ ol a { font-weight: 600; }
 /* Pantalla ancha: todas las listas a la vista para gestionarlas. */
 
 @media (max-width: 759px) {
-  .lista:not(.activa) { display: none; }
+  .lista:not(.activa), .nueva-columna, .dentro .indice, #vista-compra:not(.dentro) .columnas { display: none; }
 }
 
 @media (min-width: 760px) {
   :root { --margen: 40px; }
   .barra { padding-top: 16px; }
-  .fila-tiendas { display: none; }
+  .indice, .volver { display: none; }
 
   .columnas {
     flex: none;
@@ -374,17 +387,7 @@ ol a { font-weight: 600; }
     padding: 28px var(--margen) 60px;
   }
   .lista { padding: 0; }
-  .lista > header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
-  .lista > header .icono { margin-right: -10px; }
-  .lista h2 { font-size: 1.375rem; letter-spacing: -.01em; min-width: 0; overflow-wrap: anywhere; }
-  .etiqueta {
-    background: var(--amarillo);
-    color: var(--sobre-amarillo);
-    padding: 3px 10px;
-    border-radius: 8px;
-    box-decoration-break: clone;
-    -webkit-box-decoration-break: clone;
-  }
+  .lista > header { position: static; padding: 0; margin-bottom: 4px; }
   .lista .anadir { position: static; order: 0; margin: 0; padding: 12px 0 0; }
   .lista .anadir > input, .lista .anadir > button { height: 44px; }
   .lista .anadir > button { width: 44px; }
@@ -405,7 +408,6 @@ ol a { font-weight: 600; }
   dialog { width: 440px; margin: auto; border-radius: 18px; padding: 16px 24px 24px; }
   .aviso { bottom: 32px; }
 }
-@media (max-width: 759px) { .nueva-columna { display: none; } }
 
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
