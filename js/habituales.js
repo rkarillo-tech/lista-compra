@@ -1,17 +1,23 @@
 // Lo que ya se ha comprado otras veces, para sugerirlo al escribir. Sin DOM ni red: se prueba con `npm test`.
 
-import { FUTURAS, normal } from './fusion.js';
+import { FUTURAS, limpiar, normal } from './fusion.js';
 
-const MAXIMO = 300; // Al pasarse, se olvida lo que hace más tiempo que no se compra.
+const MAXIMO = 500; // Al pasarse, se olvida lo que hace más tiempo que no se compra.
 
-/** Apunta un artículo comprado. Si ya se conocía, actualiza cuándo y dónde fue la última vez. */
-export function recordar(habituales, id, { texto, lista }, ahora = Date.now()) {
-  const conocido = Object.keys(habituales).find((h) => normal(habituales[h].texto) === normal(texto));
+/** Apunta un artículo comprado en su lista. Si ya se conocía ahí, actualiza cuándo fue y su sitio. */
+export function recordar(habituales, id, { texto, lista, orden }, ahora = Date.now()) {
+  const conocido = buscar(habituales, lista, texto);
   delete habituales[id]; // Si es el mismo artículo con otro nombre, el anterior estaba mal escrito.
-  habituales[conocido ?? id] = { texto, lista, comprado: ahora };
+  habituales[conocido ?? id] = limpiar({ texto, lista, orden, comprado: ahora });
   const deReciente = Object.keys(habituales).sort((a, b) => habituales[b].comprado - habituales[a].comprado);
   for (const sobra of deReciente.slice(MAXIMO)) delete habituales[sobra];
 }
+
+const buscar = (habituales, lista, texto) =>
+  Object.keys(habituales).find((h) => habituales[h].lista === lista && normal(habituales[h].texto) === normal(texto));
+
+/** El sitio que tenía ese artículo en el recorrido de la lista, si alguna vez se ordenó. */
+export const sitioDe = (habituales, lista, texto) => habituales[buscar(habituales, lista, texto)]?.orden;
 
 /**
  * Nombres ya comprados con alguna palabra que empieza por lo escrito, sin mirar tildes ni mayúsculas.

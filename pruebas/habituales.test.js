@@ -54,8 +54,11 @@ test('también sugiere lo marcado que aún no se ha quitado, una sola vez', () =
 test('comprar lo mismo otra vez no lo repite', () => {
   const h = {};
   recordar(h, 'a', { texto: 'Leche', lista: 'm' }, 1);
-  recordar(h, 'b', { texto: ' leche', lista: 'f', nota: 'fuera', foto: 'x' }, 2);
-  assert.deepEqual(h, { a: { texto: ' leche', lista: 'f', comprado: 2 } });
+  recordar(h, 'b', { texto: ' leche', lista: 'm', nota: 'fuera', foto: 'x', orden: 7 }, 2);
+  assert.deepEqual(h, { a: { texto: ' leche', lista: 'm', orden: 7, comprado: 2 } });
+  recordar(h, 'c', { texto: 'Leche', lista: 'f' }, 3);
+  assert.equal(Object.keys(h).length, 2, 'cada tienda tiene su recorrido');
+  assert.deepEqual(sugerir({ articulos: {}, habituales: h }, 'f', 'le'), ['Leche']);
 });
 
 test('corregir el nombre de un artículo olvida el que estaba mal', () => {
@@ -67,8 +70,8 @@ test('corregir el nombre de un artículo olvida el que estaba mal', () => {
 
 test('se olvida lo más antiguo para que el archivo no crezca sin fin', () => {
   const h = {};
-  for (let i = 0; i < 320; i++) recordar(h, `id${i}`, { texto: `Cosa ${i}`, lista: 'm' }, i);
-  assert.equal(Object.keys(h).length, 300);
+  for (let i = 0; i < 520; i++) recordar(h, `id${i}`, { texto: `Cosa ${i}`, lista: 'm' }, i);
+  assert.equal(Object.keys(h).length, 500);
   assert.equal(h.id19, undefined);
-  assert.ok(h.id20 && h.id319);
+  assert.ok(h.id20 && h.id519);
 });

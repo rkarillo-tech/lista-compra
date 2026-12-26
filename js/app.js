@@ -4,7 +4,9 @@ import * as almacen from './almacen.js';
 import * as fotos from './fotos.js';
 import { FUTURAS, fotosDe, normal } from './fusion.js';
 import { sugerir } from './habituales.js';
+import { mantenerEncendida } from './pantalla.js';
 import * as sincro from './sincro.js';
+import { euros, leerPrecio, lineas, sumar } from './texto.js';
 
 const SUGERENCIAS = ['Supermercado', 'Frutería', 'Farmacia', 'Ferretería'];
 const $ = (selector, raiz = document) => raiz.querySelector(selector);
@@ -55,7 +57,9 @@ function irAInicio() {
 }
 
 function mostrar({ vista, lista }) {
-  Object.assign(ui, { vista, lista });
+  if (ui.lista && ui.lista !== lista) almacen.darPorVisto(ui.lista); // Al salir de una lista ya se ha visto lo nuevo.
+  Object.assign(ui, { vista, lista, ordenando: null });
+  mantenerEncendida(Boolean(lista));
   pintar();
   scrollTo(0, 0);
 }
@@ -91,11 +95,13 @@ addEventListener('popstate', ({ state }) => {
 
 // --- Pintado ---
 
-const lapiz = () => $('#lapiz').content.firstElementChild.cloneNode(true);
+const dibujo = (plantilla) => $(plantilla).content.firstElementChild.cloneNode(true);
+const lapiz = () => dibujo('#lapiz');
 const secciones = new Map(); // id de lista -> <section>
 const firmas = new WeakMap(); // <ul> -> contenido pintado, para no repetirlo
 
 function pintar() {
+  if (arrastrando) return; // Al soltar se pinta lo que haya llegado mientras tanto.
   const listas = almacen.listas();
   // La lista que se estaba viendo ya no existe: la ha borrado alguien, aquí o en otro dispositivo.
   if (ui.lista && !listas.some((l) => l.id === ui.lista)) return irAInicio();
@@ -122,12 +128,14 @@ function pintar() {
 
 function pintarIndice(listas) {
   const entradas = listas.map(({ id, nombre }) => {
-    return { id, nombre, pendientes: almacen.articulosDe(id).filter((a) => !a.hecho).length };
+    const pendientes = almacen.articulosDe(id).filter((a) => !a.hecho);
+    return { id, nombre, pendientes: pendientes.length, nuevos: pendientes.filter((a) => almacen.esNuevo(a.id)).length };
   });
-  rellenar($('#indice ul'), entradas, ({ id, nombre, pendientes }) =>
+  rellenar($('#indice ul'), entradas, ({ id, nombre, pendientes, nuevos }) =>
     el('li', null,
       el('button', { type: 'button', onclick: () => entrar(id) },
         el('span', { className: 'nombre' }, nombre),
+        nuevos > 0 && el('span', { className: 'novedades' }, nuevos === 1 ? '1 nuevo' : `${nuevos} nuevos`),
         pendientes > 0 && el('span', { className: 'cuenta', 'aria-label': `${pendientes} por comprar` }, String(pendientes)))));
 }
 
@@ -150,7 +158,11 @@ function pintarColumnas(listas) {
 
     const todos = almacen.articulosDe(l.id);
     const hechos = todos.filter((a) => a.hecho);
-    const pendientes = todos.filter((a) => !a.hecho);
+    const pendientes = todos.filter((a) => !a.hecho).map((a) => (almacen.esNuevo(a.id) ? { ...a, nuevo: true } : a));
+    if (ui.ordenando === l.id && pendientes.length < 2) ui.ordenando = null;
+    seccion.classList.toggle('ordenando', ui.ordenando === l.id);
+    $('.ordenar', seccion).hidden = pendientes.length < 2;
+    $('.ordenar', seccion).setAttribute('aria-label', `Ordenar ${l.nombre}`);
     rellenar($('.pendientes', seccion), pendientes, fila);
     rellenar($('.hechos', seccion), hechos, fila);
     $('.nada', seccion).hidden = pendientes.length > 0;
@@ -166,6 +178,8 @@ function crearSeccion(id) {
   $('.volver', seccion).onclick = () => ver(INICIO);
   $('.editar-lista', seccion).append(lapiz());
   $('.editar-lista', seccion).onclick = () => abrirLista(id);
+  $('.ordenar', seccion).onclick = () => ordenar(id);
+  $('.listo', seccion).onclick = () => ordenar(null);
   $('.comprado button', seccion).onclick = () => {
     const borrado = almacen.quitarComprado(id);
     const cuantos = Object.keys(borrado.articulos).length;
@@ -173,6 +187,7 @@ function crearSeccion(id) {
   };
   $('.anadir', seccion).onsubmit = (e) => anadirDesde(e, id);
   $('.anadir input', seccion).oninput = () => pintarHabituales(seccion, id);
+  pegarEn($('.anadir input', seccion), id);
   $('.habituales', seccion).onmousedown = (e) => e.preventDefault(); // Que no se cierre el teclado.
   return seccion;
 }
@@ -204,9 +219,13 @@ function fila(a) {
   });
   const li = el('li', { className: a.hecho ? 'fila hecha' : 'fila' },
     el('label', null, casilla,
-      el('span', { className: 'texto' }, a.texto, a.nota && el('small', null, ...conEnlaces(a.nota)))),
+      el('span', { className: 'texto' }, a.texto, a.nota && el('small', null, ...conEnlaces(a.nota))),
+      a.nuevo && el('span', { className: 'nuevo' }, 'Nuevo')),
     el('button', { type: 'button', className: 'icono editar', 'aria-label': `Editar ${a.texto}`, onclick: () => abrirArticulo(a) },
-      a.foto ? imagen(a.foto) : lapiz()));
+      a.foto ? imagen(a.foto) : lapiz()),
+    !a.hecho && el('button', { type: 'button', className: 'icono asa', 'aria-label': `Mover ${a.texto}`,
+      onpointerdown: (e) => arrastrar(e, li), onkeydown: (e) => moverConTeclas(e, li), oncontextmenu: (e) => e.preventDefault() },
+      dibujo('#asa')));
   li.dataset.id = a.id;
   return li;
 }
@@ -215,6 +234,12 @@ function pintarFuturas() {
   const articulos = almacen.articulosDe(FUTURAS).reverse();
   $('#sin-futuras').hidden = articulos.length > 0;
   rellenar($('#tarjetas'), articulos, tarjeta);
+
+  const precios = articulos.map((a) => a.precio).filter((p) => p !== undefined);
+  const faltan = articulos.length - precios.length;
+  $('#total').hidden = precios.length === 0;
+  $('#total b').textContent = `Total ${euros(sumar(precios))}`;
+  $('#total small').textContent = faltan ? `${faltan} sin precio` : '';
 }
 
 function tarjeta(a) {
@@ -223,6 +248,7 @@ function tarjeta(a) {
       el('span', { className: 'marco' },
         a.foto ? imagen(a.foto) : el('span', { className: 'inicial', 'aria-hidden': 'true' }, [...a.texto][0].toUpperCase())),
       a.texto),
+    a.precio !== undefined && el('p', { className: 'precio' }, euros(a.precio)),
     a.nota && el('p', null, ...conEnlaces(a.nota)));
   li.dataset.id = a.id;
   return li;
@@ -270,12 +296,89 @@ function animar(antes) {
 function focoActual() {
   const activo = document.activeElement;
   const id = activo?.closest('[data-id]')?.dataset.id;
-  return id && { id, selector: activo.localName };
+  return id && { id, selector: activo.matches('.asa') ? '.asa' : activo.localName };
 }
 
 function recuperarFoco(foco) {
   if (!foco || document.activeElement?.closest('[data-id]')) return;
   $(`[data-id="${foco.id}"] ${foco.selector}`)?.focus({ preventScroll: true });
+}
+
+// --- Ordenar ---
+
+function ordenar(id) {
+  const lista = id ?? ui.ordenando;
+  ui.ordenando = id;
+  pintar();
+  $(id ? '.listo' : '.ordenar', secciones.get(lista)).focus({ preventScroll: true });
+}
+
+let arrastrando = false;
+
+// El artículo sigue al dedo y son los demás los que cambian de sitio: si se moviera él en la
+// página, el navegador dejaría de avisar de por dónde va el dedo.
+function arrastrar(e, li) {
+  if (e.button || arrastrando) return;
+  e.preventDefault();
+  const ul = li.parentElement;
+  const asa = e.currentTarget;
+  const agarre = e.clientY - li.getBoundingClientRect().top;
+  const alEmpezar = li.previousElementSibling;
+  let y = e.clientY;
+  let cuadro;
+  arrastrando = true;
+  li.classList.add('arrastrada');
+  asa.setPointerCapture(e.pointerId);
+
+  const recolocar = () => {
+    const dedo = y - agarre - ul.getBoundingClientRect().top + ul.offsetTop;
+    const mitad = (otro) => otro.offsetTop + otro.offsetHeight / 2;
+    // Cambian de sitio en cuanto el borde del que se mueve pasa de la mitad del otro.
+    for (let otro; (otro = li.previousElementSibling) && dedo < mitad(otro);) saltar(otro, () => li.after(otro));
+    for (let otro; (otro = li.nextElementSibling) && dedo + li.offsetHeight > mitad(otro);) saltar(otro, () => li.before(otro));
+    const arriba = Math.max(ul.offsetTop, Math.min(dedo, ul.offsetTop + ul.offsetHeight - li.offsetHeight));
+    li.style.transform = `translateY(${arriba - li.offsetTop}px)`;
+  };
+  // Cerca de los bordes, la lista se desplaza sola.
+  const desplazar = () => {
+    const paso = y < 170 ? -8 : y > innerHeight - 130 ? 8 : 0;
+    if (paso) {
+      scrollBy(0, paso);
+      recolocar();
+    }
+    cuadro = requestAnimationFrame(desplazar);
+  };
+  const soltar = () => {
+    cancelAnimationFrame(cuadro);
+    asa.onpointermove = asa.onlostpointercapture = null;
+    li.classList.remove('arrastrada');
+    li.style.transform = '';
+    arrastrando = false;
+    firmas.delete(ul); // Lo que se ve ya no es lo último pintado.
+    if (li.previousElementSibling === alEmpezar) pintar();
+    else almacen.mover(li.dataset.id, li.previousElementSibling?.dataset.id ?? null);
+  };
+  asa.onpointermove = (ev) => {
+    y = ev.clientY;
+    recolocar();
+  };
+  asa.onlostpointercapture = soltar; // Llega siempre: al levantar el dedo o si algo lo interrumpe.
+  cuadro = requestAnimationFrame(desplazar);
+}
+
+function saltar(nodo, cambio) {
+  const antes = nodo.offsetTop;
+  cambio();
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  nodo.animate([{ transform: `translateY(${antes - nodo.offsetTop}px)` }, { transform: 'none' }], { duration: 150, easing: 'ease-out' });
+}
+
+function moverConTeclas(e, li) {
+  const { previousElementSibling: antes, nextElementSibling: despues } = li;
+  if (e.key === 'ArrowUp' && antes) almacen.mover(li.dataset.id, antes.previousElementSibling?.dataset.id ?? null);
+  else if (e.key === 'ArrowDown' && despues) almacen.mover(li.dataset.id, despues.dataset.id);
+  else return;
+  e.preventDefault();
 }
 
 // --- Añadir y borrar ---
@@ -294,6 +397,40 @@ function anadirDesde(evento, lista) {
   if (almacen.articulosDe(lista).length === total) resaltar(nodo); // Ya estaba.
 }
 
+/** Si lo pegado tiene varias líneas, cada una es un artículo. Si no, se pega como siempre. */
+function pegarEn(campo, lista) {
+  const repartir = (evento, texto) => {
+    const textos = lineas(texto ?? '');
+    if (textos.length < 2) return;
+    evento.preventDefault();
+    const { ids, deshacer } = almacen.anadirVarios(lista, textos);
+    if (!ids.length) return avisar('Todo eso ya estaba en la lista');
+    avisar(ids.length === 1 ? '1 artículo añadido' : `${ids.length} artículos añadidos`, deshacer);
+    for (const id of ids) resaltar($(`[data-id="${id}"]`));
+  };
+  campo.addEventListener('paste', (e) => repartir(e, e.clipboardData?.getData('text/plain')));
+  // Algunos teclados de móvil pegan como si lo escribieran.
+  campo.addEventListener('beforeinput', (e) => repartir(e, e.data));
+}
+
+/** Avisa de lo que ha llegado de otro dispositivo. Además se queda marcado como «Nuevo». */
+function avisarLlegados(ids) {
+  for (const id of ids) resaltar($(`[data-id="${id}"]`));
+  if (deshaciendo) return (porAvisar = [...porAvisar, ...ids]); // Un «Deshacer» no se quita de la vista.
+  const { articulos, listas } = almacen.datos();
+  const enListas = new Set(ids.map((id) => articulos[id].lista));
+  const [primera] = enListas;
+  const donde = enListas.size === 1 && primera !== ui.lista ? ` en ${listas[primera].nombre}` : '';
+  const texto = ids.length === 1 ? `Nuevo${donde}: ${articulos[ids[0]].texto}` : `${ids.length} artículos nuevos${donde}`;
+  avisar(texto, () => {
+    if (!almacen.datos().listas[primera]) return;
+    if (ui.lista !== primera) entrar(primera);
+    const nodo = $(`[data-id="${ids[0]}"]`);
+    nodo?.scrollIntoView({ block: 'center' });
+    for (const id of ids) resaltar($(`[data-id="${id}"]`));
+  }, 'Ver');
+}
+
 function resaltar(nodo) {
   nodo?.classList.add('resaltada');
   nodo?.addEventListener('animationend', () => nodo.classList.remove('resaltada'), { once: true });
@@ -307,20 +444,27 @@ function borrarConDeshacer(ids, texto) {
 const aviso = $('#aviso');
 let relojAviso;
 let hayVersionNueva = false;
+let deshaciendo = false;
+let porAvisar = []; // Lo que ha llegado mientras se veía un «Deshacer».
 
-function avisar(texto, deshacer) {
-  aviso.replaceChildren(texto, deshacer
-    ? el('button', { type: 'button', onclick: () => { deshacer(); quitarAviso(); } }, 'Deshacer')
+function avisar(texto, accion, nombre = 'Deshacer') {
+  deshaciendo = Boolean(accion) && nombre === 'Deshacer';
+  aviso.replaceChildren(texto, accion
+    ? el('button', { type: 'button', onclick: () => { quitarAviso(); accion(); } }, nombre)
     : '');
   aviso.hidden = false;
   clearTimeout(relojAviso);
-  relojAviso = setTimeout(quitarAviso, deshacer ? 7000 : 3000);
+  relojAviso = setTimeout(quitarAviso, accion ? 7000 : 3000);
 }
 
 function quitarAviso() {
   clearTimeout(relojAviso);
   aviso.hidden = true;
-  if (hayVersionNueva) avisarVersion();
+  deshaciendo = false;
+  const ids = porAvisar.filter((id) => almacen.esNuevo(id) && almacen.datos().articulos[id]);
+  porAvisar = [];
+  if (ids.length) avisarLlegados(ids);
+  else if (hayVersionNueva) avisarVersion();
 }
 
 /** Se queda hasta que se pulsa. Si hay otro aviso puesto, espera su turno. */
@@ -349,15 +493,26 @@ function abrirArticulo(original) {
   $('#borrar-articulo').hidden = nuevo;
   fArticulo.elements.texto.value = original.texto ?? '';
   fArticulo.elements.nota.value = original.nota ?? '';
+  fArticulo.elements.precio.value = original.precio === undefined ? '' : String(original.precio).replace('.', ',');
   $('#destinos').replaceChildren(
     ...[...almacen.listas(), { id: FUTURAS, nombre: 'Futuras' }].map((l) =>
       el('label', null, el('input', { type: 'radio', name: 'lista', value: l.id, checked: l.id === original.lista }), l.nombre)),
   );
+  revisarPrecio();
   mostrarFoto(null);
   if (original.foto) fotos.enlace(original.foto).then((url) => editando?.original === original && !editando.fotoNueva && mostrarFoto(url, true));
   abrir(dArticulo);
   if (nuevo) fArticulo.elements.texto.focus();
 }
+
+/** El precio solo se pide para las futuras compras. */
+function revisarPrecio() {
+  const { precio, lista } = fArticulo.elements;
+  precio.disabled = $('#campo-precio').hidden = lista.value !== FUTURAS;
+  precio.setCustomValidity(Number.isNaN(leerPrecio(precio.value)) ? 'Escribe solo el importe, por ejemplo 59,99' : '');
+}
+$('#destinos').onchange = revisarPrecio;
+fArticulo.elements.precio.oninput = revisarPrecio;
 
 function mostrarFoto(url, hay = Boolean(url)) {
   const img = $('#foto-articulo');
@@ -407,7 +562,7 @@ $('#quitar-foto').onclick = () => {
 fArticulo.onsubmit = async (e) => {
   e.preventDefault();
   const { original, fotoNueva, sinFoto } = editando;
-  const { texto, nota, lista } = fArticulo.elements;
+  const { texto, nota, lista, precio: campoPrecio } = fArticulo.elements;
   if (!texto.value.trim()) return texto.focus();
 
   let foto = sinFoto ? undefined : original.foto;
@@ -420,10 +575,11 @@ fArticulo.onsubmit = async (e) => {
     }
   }
 
-  const campos = { texto: texto.value.trim(), nota: nota.value.trim() || undefined, foto, lista: lista.value };
+  const precio = campoPrecio.disabled ? original.precio : leerPrecio(campoPrecio.value);
+  const campos = { texto: texto.value.trim(), nota: nota.value.trim() || undefined, precio, foto, lista: lista.value };
   dArticulo.close();
   if (!original.id) {
-    almacen.anadir(campos.lista, campos.texto, { nota: campos.nota, foto });
+    almacen.anadir(campos.lista, campos.texto, { nota: campos.nota, precio, foto });
     return;
   }
   // Solo lo que ha cambiado, para no pisar lo que otra persona haya tocado mientras tanto.
@@ -645,6 +801,7 @@ for (const boton of document.querySelectorAll('[data-vista]')) {
 $('#vista-futuras .volver').onclick = () => ver(INICIO);
 $('#indice .nueva').onclick = () => abrirLista();
 $('#anadir-futura').onsubmit = (e) => anadirDesde(e, FUTURAS);
+pegarEn($('#anadir-futura').elements.texto, FUTURAS);
 $('#estado').onclick = () => abrirCompartir();
 $('#compartir').onclick = () => abrirCompartir();
 $('#tengo-invitacion').onclick = () => abrirCompartir('invitacion');
@@ -664,12 +821,22 @@ for (const dialogo of document.querySelectorAll('dialog')) {
   });
 }
 
-almacen.alCambiar(pintar);
+almacen.alCambiar(({ llegados }) => {
+  pintar();
+  if (llegados.length) avisarLlegados(llegados);
+});
+// En pantalla ancha están todas a la vista: se dan por vistas al dejar la aplicación.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden || !ancha.matches) return;
+  almacen.darPorVisto();
+  pintar();
+});
 sincro.iniciar(pintarEstado);
 $('#sin-arrancar').remove();
 $('.barra').hidden = $('main').hidden = false;
 if (!history.state) history.replaceState(INICIO, '');
 else if (history.state.dialogo) history.back(); // Se ha recargado con una ventana abierta.
+mantenerEncendida(Boolean(ui.lista));
 pintar();
 pintarEstado();
 const alEnsanchar = () => ancha.matches && ui.lista && irAInicio(); // Al girar una tableta, por ejemplo.

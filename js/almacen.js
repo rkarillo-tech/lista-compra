@@ -1,12 +1,14 @@
 // Datos en este dispositivo. Todo se guarda aquí primero; la sincronización va detrás.
 
-import { fusionar, iguales, limpiar, normal, unirPorNombre, vacio } from './fusion.js';
-import { recordar } from './habituales.js';
+import { fusionar, iguales, limpiar, llegados, normal, unirPorNombre, vacio } from './fusion.js';
+import { recordar, sitioDe } from './habituales.js';
+import { colocar, porOrden } from './orden.js';
 
 const CLAVE = 'compra:datos';
 
 // local: lo que se ve. base: lo último sincronizado. rev: null si nunca se ha sincronizado.
-const inicial = () => ({ local: vacio(), base: vacio(), rev: null, repo: null, fotosPorBorrar: {} });
+// nuevos: ids de lo que ha llegado de otro dispositivo y aquí aún no se ha visto.
+const inicial = () => ({ local: vacio(), base: vacio(), rev: null, repo: null, fotosPorBorrar: {}, nuevos: [] });
 
 let estado = cargar();
 const oyentes = new Set();
@@ -26,11 +28,11 @@ function guardar(cambios) {
   localStorage.setItem(CLAVE, JSON.stringify(estado));
 }
 
-function avisar(propio) {
-  for (const f of oyentes) f({ propio });
+function avisar(propio, ids = []) {
+  for (const f of oyentes) f({ propio, llegados: ids });
 }
 
-/** `f` recibe { propio }: true si el cambio se ha hecho aquí y hay que enviarlo. */
+/** `f` recibe { propio, llegados }. propio: el cambio se ha hecho aquí y hay que enviarlo. */
 export const alCambiar = (f) => oyentes.add(f);
 
 // Otra pestaña de este mismo navegador ha cambiado los datos.
@@ -52,8 +54,8 @@ export const listas = () =>
 export const articulosDe = (lista) =>
   Object.entries(estado.local.articulos)
     .filter(([, a]) => a.lista === lista)
-    .map(([id, a]) => ({ id, ...a }))
-    .sort((a, b) => (a.creado ?? 0) - (b.creado ?? 0));
+    .sort(porOrden)
+    .map(([id, a]) => ({ id, ...a }));
 
 function cambiar(f) {
   const local = structuredClone(estado.local);
@@ -100,13 +102,57 @@ export function anadir(lista, texto, extra = {}) {
     return repetido.id;
   }
   const id = nuevoId();
-  cambiar((d) => (d.articulos[id] = limpiar({ lista, texto: limpio, ...extra, creado: Date.now() })));
+  cambiar((d) => (d.articulos[id] = nuevo(d, lista, limpio, extra)));
   return id;
 }
 
+const nuevo = (d, lista, texto, extra, creado = Date.now()) =>
+  limpiar({ lista, texto, orden: sitioDe(d.habituales, lista, texto), ...extra, creado });
+
+/** Añade varios de una vez. Devuelve { ids, deshacer }; los que ya estaban por comprar no cuentan. */
+export function anadirVarios(lista, textos) {
+  const antes = {};
+  cambiar((d) => {
+    const hay = new Map(articulosDe(lista).map((a) => [normal(a.texto), a.id]));
+    textos.forEach((texto, i) => {
+      const id = hay.get(normal(texto)) ?? nuevoId();
+      if (d.articulos[id] && !d.articulos[id].hecho) return;
+      antes[id] = d.articulos[id];
+      d.articulos[id] = antes[id] ? limpiar({ ...antes[id], hecho: false }) : nuevo(d, lista, texto, {}, Date.now() + i);
+      hay.set(normal(texto), id);
+    });
+  });
+  const deshacer = () =>
+    cambiar((d) => {
+      for (const [id, a] of Object.entries(antes)) {
+        if (a) d.articulos[id] = a;
+        else delete d.articulos[id];
+      }
+    });
+  return { ids: Object.keys(antes), deshacer };
+}
+
 /** `respaldo`: el artículo como estaba, por si alguien lo ha borrado mientras se editaba. */
-export const editar = (id, campos, respaldo = {}) =>
-  cambiar((d) => (d.articulos[id] = limpiar({ ...(d.articulos[id] ?? respaldo), ...campos })));
+export function editar(id, campos, respaldo = {}) {
+  estado.nuevos = estado.nuevos.filter((n) => n !== id); // Si se toca, es que se ha visto.
+  cambiar((d) => {
+    const antes = d.articulos[id] ?? respaldo;
+    d.articulos[id] = limpiar({ ...antes, ...campos });
+    // En otra lista, el sitio que tuviera en la anterior no vale.
+    if (campos.lista) d.articulos[id] = limpiar({ ...d.articulos[id], orden: sitioDe(d.habituales, campos.lista, d.articulos[id].texto) });
+  });
+}
+
+/** Pone un artículo justo detrás de otro, o el primero si `anterior` es null. */
+export const mover = (id, anterior) => cambiar((d) => colocar(d, id, anterior));
+
+export const esNuevo = (id) => estado.nuevos.includes(id);
+
+/** Da por visto lo que ha llegado de otros a esa lista, o a todas. */
+export function darPorVisto(lista) {
+  const quedan = estado.nuevos.filter((id) => lista && estado.local.articulos[id]?.lista !== lista);
+  if (quedan.length !== estado.nuevos.length) guardar({ nuevos: quedan });
+}
 
 export function borrarArticulos(ids) {
   const borrado = { listas: {}, articulos: {} };
@@ -158,8 +204,11 @@ export function unirConRemoto(remoto) {
 export function asentar(inicio, fusion, rev) {
   const local = fusionar(inicio, estado.local, fusion);
   const hayNovedades = !iguales(local, estado.local);
-  guardar({ local, base: fusion, rev });
-  if (hayNovedades) avisar(false);
+  // Al unirse por primera vez llega la lista entera: ahí no hay nada que resaltar.
+  const ids = estado.rev === null ? [] : llegados(estado.local, local);
+  const nuevos = [...new Set([...estado.nuevos, ...ids])].filter((id) => local.articulos[id] && !local.articulos[id].hecho);
+  guardar({ local, base: fusion, rev, nuevos });
+  if (hayNovedades) avisar(false, ids);
 }
 
 export const guardarFotosPorBorrar = (fotosPorBorrar) => guardar({ fotosPorBorrar });

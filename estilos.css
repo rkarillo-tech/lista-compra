@@ -146,6 +146,7 @@ main, main > section { flex: 1; display: flex; flex-direction: column; }
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
+.indice .novedades { flex: none; margin-left: auto; font-size: .875rem; font-weight: 600; }
 .indice .nueva { color: var(--gris); }
 .indice .nueva:hover { color: var(--tinta); }
 
@@ -193,6 +194,7 @@ main, main > section { flex: 1; display: flex; flex-direction: column; }
 .fila .editar { margin-right: -10px; }
 .fila img { width: 44px; height: 44px; object-fit: cover; border-radius: 8px; background: var(--campo); }
 .fila:has(img) .editar { margin-right: 0; }
+.nuevo { flex: none; margin-left: auto; padding: 2px 8px; border-radius: 6px; background: var(--amarillo); color: var(--sobre-amarillo); font-size: .8125rem; font-weight: 700; }
 .hecha .texto { color: var(--gris); text-decoration: line-through; }
 .hecha small { display: none; }
 .hecha img { opacity: .5; }
@@ -220,6 +222,20 @@ main, main > section { flex: 1; display: flex; flex-direction: column; }
   background: var(--papel);
   clip-path: polygon(14% 47%, 4% 60%, 40% 92%, 97% 22%, 84% 11%, 38% 68%);
 }
+
+/* Ordenar: mientras dura, el asa ocupa el sitio del lápiz. */
+
+.guia, .listo, .asa, .ordenando .ordenar, .ordenando .editar-lista, .ordenando .pendientes .editar { display: none; }
+.guia { padding: 4px 0 8px; }
+.ordenando .guia { display: block; }
+.ordenando .listo { display: inline-grid; }
+.ordenando .asa { display: grid; margin-right: -10px; color: var(--tinta); cursor: grab; touch-action: none; -webkit-touch-callout: none; }
+.ordenando .fila { user-select: none; -webkit-user-select: none; }
+.ordenando .pendientes label { pointer-events: none; }
+.ordenar { margin-right: -4px; }
+.ordenar svg { stroke-linecap: round; }
+.arrastrada { position: relative; z-index: 1; background: var(--campo); border-radius: 10px; border-bottom-color: transparent; }
+.arrastrada .asa { cursor: grabbing; }
 
 .comprado { padding-top: 20px; }
 .comprado .cabecera { display: flex; align-items: center; justify-content: space-between; }
@@ -302,6 +318,9 @@ main, main > section { flex: 1; display: flex; flex-direction: column; }
 }
 .tarjeta img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .tarjeta .inicial { height: 100%; display: grid; place-items: center; font-size: 3rem; font-weight: 700; color: var(--gris); }
+.total { flex: none; text-align: right; line-height: 1.25; }
+.total small { display: block; color: var(--gris); }
+.tarjeta .precio { color: var(--tinta); font-size: 1rem; }
 .tarjeta p { color: var(--gris); font-size: .875rem; overflow-wrap: anywhere; white-space: pre-line; }
 img:not([src]) { visibility: hidden; }
 .camara { margin-left: -10px; }

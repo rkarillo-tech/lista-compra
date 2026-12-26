@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { FUTURAS, escribirArchivo, fusionar, iguales, leerArchivo, unirPorNombre, vacio } from '../js/fusion.js';
+import { FUTURAS, escribirArchivo, fusionar, iguales, leerArchivo, llegados, unirPorNombre, vacio } from '../js/fusion.js';
 
 const base = {
   listas: { m: { nombre: 'Mercadona', creada: 1 }, f: { nombre: 'Farmacia', creada: 2 } },
@@ -127,4 +127,31 @@ test('si guarda alguien con la versión anterior, no se pierde lo comprado', () 
 test('un archivo de la versión anterior no obliga a guardar si no hay nada comprado', () => {
   const remoto = leerArchivo('{"rev":1,"listas":{},"articulos":{}}').datos;
   assert.ok(iguales(fusionar(vacio(), vacio(), remoto), remoto));
+});
+
+test('cambiar de sitio algo que otro ha quitado no lo devuelve', () => {
+  const sinPan = con((d) => delete d.articulos.pan);
+  const ordenado = con((d) => (d.articulos.pan.orden = 9));
+  assert.equal(fusionar(base, sinPan, ordenado).articulos.pan, undefined);
+  assert.equal(fusionar(base, ordenado, sinPan).articulos.pan, undefined);
+});
+
+test('se sabe qué ha llegado de otros: lo añadido, lo movido y lo desmarcado', () => {
+  const antes = con((d) => (d.articulos.pan.hecho = true));
+  const despues = con((d) => {
+    d.articulos.huevos = { lista: 'm', texto: 'Huevos', creado: 9 };
+    d.articulos.sal = { lista: 'm', texto: 'Sal', creado: 9, hecho: true };
+    d.articulos.silla = { lista: FUTURAS, texto: 'Silla', creado: 9 };
+    d.articulos.tiritas.lista = 'm';
+    d.articulos.leche.texto = 'Leche entera';
+  });
+  assert.deepEqual(llegados(antes, despues).sort(), ['huevos', 'pan', 'tiritas']);
+});
+
+test('orden y precio se guardan, y si no son números se ignoran', () => {
+  const datos = con((d) => Object.assign(d.articulos.pan, { orden: 1.5, precio: 0 }));
+  assert.ok(iguales(leerArchivo(escribirArchivo(datos, 1)).datos, datos));
+  datos.articulos.pan = { ...datos.articulos.pan, orden: 'x', precio: -3 };
+  const { pan } = leerArchivo(escribirArchivo(datos, 1)).datos.articulos;
+  assert.equal('orden' in pan || 'precio' in pan, false);
 });

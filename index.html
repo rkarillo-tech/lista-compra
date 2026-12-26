@@ -49,6 +49,7 @@
       <header class="encabezado">
         <button type="button" class="icono volver" aria-label="Volver a Inicio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 5.5L4.5 12l6.5 6.5"/></svg></button>
         <h2><span class="etiqueta">Futuras</span></h2>
+        <p id="total" class="total" hidden><b></b><small></small></p>
       </header>
       <p id="sin-futuras" class="nada">Guarda aquí lo que quieras comprar más adelante, con foto si te ayuda.</p>
       <ul id="tarjetas" class="tarjetas"></ul>
@@ -69,13 +70,20 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 19.5l1-4.2L16.3 4.5a2.26 2.26 0 0 1 3.2 3.2L8.7 18.5z"/></svg>
   </template>
 
+  <template id="asa">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h14M5 15h14"/></svg>
+  </template>
+
   <template id="plantilla-lista">
     <section class="lista">
       <header class="encabezado">
         <button type="button" class="icono volver" aria-label="Volver a Inicio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 5.5L4.5 12l6.5 6.5"/></svg></button>
         <h2><span class="etiqueta"></span></h2>
+        <button type="button" class="icono ordenar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 19V5M4.5 8.5L8 5l3.5 3.5M16 5v14M12.5 15.5L16 19l3.5-3.5"/></svg></button>
         <button type="button" class="icono editar-lista"></button>
+        <button type="button" class="principal listo">Listo</button>
       </header>
+      <p class="ayuda guia">Arrastra cada artículo a su sitio, según el recorrido de la tienda. Se recuerda para la próxima compra.</p>
       <ul class="pendientes"></ul>
       <p class="nada">Nada pendiente.</p>
       <form class="anadir">
@@ -109,8 +117,11 @@
       <label class="campo">Nombre
         <input name="texto" required maxlength="200" autocomplete="off">
       </label>
+      <label class="campo" id="campo-precio">Precio (€)
+        <input name="precio" inputmode="decimal" maxlength="15" autocomplete="off" placeholder="59,99">
+      </label>
       <label class="campo">Nota
-        <textarea name="nota" rows="2" maxlength="1000" placeholder="Precio, talla, enlace…"></textarea>
+        <textarea name="nota" rows="2" maxlength="1000" placeholder="Talla, tienda, enlace…"></textarea>
       </label>
       <fieldset>
         <legend>Lista</legend>

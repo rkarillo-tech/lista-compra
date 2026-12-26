@@ -38,12 +38,14 @@ export function leerArchivo(texto) {
       hecho: a.hecho === true,
       nota: typeof a.nota === 'string' ? a.nota : '',
       foto: idValido(a.foto) ? a.foto : '',
+      orden: numero(a.orden),
+      precio: numero(a.precio),
     });
   }
   if (esObjeto(crudo.habituales)) {
     for (const [id, h] of Object.entries(crudo.habituales)) {
       if (!idValido(id) || !esObjeto(h) || typeof h.texto !== 'string') continue;
-      datos.habituales[id] = limpiar({ ...h, comprado: Number(h.comprado) || 0 });
+      datos.habituales[id] = limpiar({ ...h, comprado: Number(h.comprado) || 0, orden: numero(h.orden) });
     }
   } else {
     delete datos.habituales; // Lo ha escrito una versión anterior, que no los conoce: no es que se hayan borrado.
@@ -73,7 +75,7 @@ export function escribirArchivo(datos, rev) {
  * quién cambió qué: por eso no hacen falta relojes ni marcas de borrado.
  * - Si solo uno cambió un campo, gana ese cambio.
  * - Si los dos cambiaron el mismo campo, gana el local.
- * - Si uno borra algo que el otro ha editado, se conserva.
+ * - Si uno borra algo que el otro ha editado, se conserva. Cambiarlo de sitio no cuenta como editar.
  */
 export function fusionar(base, local, remoto) {
   const listas = fusionarMapa(base.listas, local.listas, remoto.listas);
@@ -98,7 +100,7 @@ function fusionarMapa(base, local, remoto) {
     const l = local[id];
     const r = remoto[id];
     if (l && r) salida[id] = fusionarCampos(b ?? {}, l, r);
-    else if (!b || !mismoRegistro(l ?? r, b)) salida[id] = l ?? r;
+    else if (!b || !mismoRegistro({ ...(l ?? r), orden: 0 }, { ...b, orden: 0 })) salida[id] = l ?? r;
   }
   return salida;
 }
@@ -146,10 +148,21 @@ export function unirPorNombre(local, remoto) {
   return { listas, articulos: recolocar(local.articulos), habituales: recolocar(local.habituales) };
 }
 
+/** Lo que está por comprar en una lista y antes no lo estaba: añadido, movido o desmarcado. */
+export function llegados(antes, despues) {
+  const pendiente = (a) => Boolean(a) && !a.hecho && a.lista !== FUTURAS;
+  return Object.keys(despues.articulos).filter((id) => {
+    const viejo = antes.articulos[id];
+    const nuevo = despues.articulos[id];
+    return pendiente(nuevo) && !(pendiente(viejo) && viejo.lista === nuevo.lista);
+  });
+}
+
 export const fotosDe = (datos) =>
   new Set(Object.values(datos.articulos).map((a) => a.foto).filter(Boolean));
 
 export const normal = (texto) => texto.trim().toLocaleLowerCase('es');
 
+const numero = (v) => (Number.isFinite(v) && v >= 0 ? v : undefined);
 const esObjeto = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 const idValido = (v) => typeof v === 'string' && ID_VALIDO.test(v) && v !== '__proto__';
