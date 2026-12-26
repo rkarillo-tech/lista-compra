@@ -9,8 +9,8 @@ Una lista por tienda, compartida, que funciona también sin cobertura. La misma 
   - Lo que llega de otro dispositivo se avisa y queda marcado como **Nuevo** hasta que sales de la lista.
   - Dentro de una lista la pantalla no se apaga, salvo que pasen 10 minutos sin tocarla.
 - **Futuras**: lo que quieres comprar más adelante, con foto, precio, nota o enlace, y el total arriba. Cuando toque, ábrelo y cámbialo a una tienda.
-- **Ajustes** (la rueda dentada): tema claro, sepia u oscuro, color, tamaño de letra y pantalla encendida. Cada dispositivo tiene los suyos. También permite quitar sugerencias, y eso sí se comparte.
-- **+ Nueva lista** crea una tienda con el nombre y el color que quieras. El **lápiz** cambia o elimina una lista o un artículo. El color de cada tienda lo ven todos; quien no lo quiera puede quitarlo en Ajustes.
+- **Ajustes** (la rueda dentada): tema claro, sepia u oscuro, color de la cabecera, de los botones y de cada tienda, tamaño de letra y pantalla encendida. Cada dispositivo tiene los suyos, salvo el color de las tiendas, que lo ven todos. También permite quitar sugerencias, y eso se quita para todos.
+- **+ Nueva lista** crea una tienda con el nombre y el color que quieras. El **lápiz** cambia o elimina una lista o un artículo.
 
 ## Cómo funciona
 

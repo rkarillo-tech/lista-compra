@@ -32,6 +32,26 @@ function el(etiqueta, props, ...hijos) {
 // la casa y el «atrás» del móvil o del navegador llevan a Inicio en un solo paso.
 
 const INICIO = { vista: 'compra', lista: null };
+/** Los colores que se pueden elegir. Cómo es cada uno está en estilos.css. */
+const COLORES = {
+  amarillo: 'Amarillo', naranja: 'Naranja', rojo: 'Rojo', rosa: 'Rosa', lila: 'Lila', morado: 'Morado',
+  azul: 'Azul claro', marino: 'Azul', turquesa: 'Turquesa', verde: 'Verde claro', bosque: 'Verde',
+};
+
+/** Dentro de `nodo` se usa ese color; sin él, el general. */
+function ponerColor(nodo, color) {
+  if (color) nodo.dataset.color = color;
+  else delete nodo.dataset.color;
+}
+
+/** Los círculos para elegir color. Con `ninguno`, el primero es para quitarlo. Al tocar uno se llama a `poner`. */
+function paleta(name, ninguno, poner) {
+  const circulo = (value, title) => el('label', { title, ...(value && { 'data-color': value }) },
+    el('input', { type: 'radio', name, value, 'aria-label': title, onchange: () => poner(value) }));
+  return el('div', { className: 'colores' },
+    ninguno && circulo('', ninguno), ...Object.entries(COLORES).map(([color, nombre]) => circulo(color, nombre)));
+}
+
 const ancha = matchMedia('(min-width: 760px)');
 const { vista, lista } = history.state ?? INICIO; // Al recargar se sigue donde se estaba.
 const ui = { vista, lista };
@@ -115,8 +135,6 @@ function pintar() {
     if (boton.dataset.vista === ui.vista && !ui.lista) boton.setAttribute('aria-current', 'page');
     else boton.removeAttribute('aria-current');
   }
-  ponerColor($('.barra'), listas.find((l) => l.id === ui.lista));
-  ajustes.aplicar();
   $('#vista-compra').hidden = ui.vista !== 'compra';
   $('#vista-futuras').hidden = ui.vista !== 'futuras';
   $('#bienvenida').hidden = listas.length > 0;
@@ -127,24 +145,17 @@ function pintar() {
   pintarIndice(listas);
   pintarColumnas(listas);
   pintarFuturas();
+  if (dAjustes.open) pintarColores();
+  if (dLista.open && listaEditada) marcarColor(almacen.datos().listas[listaEditada]?.color);
   animar(antes);
   recuperarFoco(foco);
 }
 
-const colorDe = (lista) => (ajustes.leer().tiendas && lista?.color) || '';
-
-/** Dentro de `nodo` se usa el color de esa lista, o el elegido en Ajustes si no tiene uno propio. */
-function ponerColor(nodo, lista) {
-  if (colorDe(lista)) nodo.dataset.color = colorDe(lista);
-  else delete nodo.dataset.color;
-}
-
 function pintarIndice(listas) {
-  $('#indice ul').classList.toggle('con-colores', listas.some(colorDe));
-  const entradas = listas.map((l) => {
-    const { id, nombre } = l;
+  $('#indice ul').classList.toggle('con-colores', listas.some((l) => l.color));
+  const entradas = listas.map(({ id, nombre, color }) => {
     const pendientes = almacen.articulosDe(id).filter((a) => !a.hecho);
-    return { id, nombre, color: colorDe(l), pendientes: pendientes.length, nuevos: pendientes.filter((a) => almacen.esNuevo(a.id)).length };
+    return { id, nombre, color, pendientes: pendientes.length, nuevos: pendientes.filter((a) => almacen.esNuevo(a.id)).length };
   });
   rellenar($('#indice ul'), entradas, ({ id, nombre, color, pendientes, nuevos }) =>
     el('li', color && { 'data-color': color },
@@ -167,7 +178,7 @@ function pintarColumnas(listas) {
     if (!secciones.has(l.id)) secciones.set(l.id, crearSeccion(l.id));
     const seccion = secciones.get(l.id);
     seccion.classList.toggle('activa', l.id === ui.lista);
-    ponerColor(seccion, l);
+    ponerColor(seccion, l.color);
     $('.etiqueta', seccion).textContent = l.nombre;
     $('.editar-lista', seccion).setAttribute('aria-label', `Cambiar el nombre, el color o eliminar ${l.nombre}`);
     $('.anadir input', seccion).setAttribute('aria-label', `Añadir a ${l.nombre}`);
@@ -512,7 +523,7 @@ function abrirArticulo(original) {
   fArticulo.elements.precio.value = original.precio === undefined ? '' : String(original.precio).replace('.', ',');
   $('#destinos').replaceChildren(
     ...[...almacen.listas(), { id: FUTURAS, nombre: 'Futuras' }].map((l) =>
-      el('label', colorDe(l) && { 'data-color': colorDe(l) }, el('input', { type: 'radio', name: 'lista', value: l.id, checked: l.id === original.lista }), l.nombre)),
+      el('label', l.color && { 'data-color': l.color }, el('input', { type: 'radio', name: 'lista', value: l.id, checked: l.id === original.lista }), l.nombre)),
   );
   revisarPrecio();
   mostrarFoto(null);
@@ -622,18 +633,27 @@ dArticulo.addEventListener('close', () => {
 // --- Ventana de lista ---
 
 const dLista = $('#d-lista');
+$('#color-lista').append(paleta('color', 'Sin color propio', (color) => {
+  if (listaEditada) almacen.editarLista(listaEditada, { color }); // Se ve al momento, sin tener que guardar.
+  marcarColor(color);
+}));
 const { nombre: campoNombre, color: campoColor } = $('form', dLista).elements;
 let listaEditada;
+let nombreAntes;
+
+function marcarColor(color = '') {
+  campoColor.value = color;
+  ponerColor(dLista, color);
+}
 
 function abrirLista(id = null) {
+  const lista = id && almacen.datos().listas[id];
   listaEditada = id;
+  nombreAntes = lista?.nombre ?? '';
   $('#t-lista').textContent = id ? 'Editar lista' : 'Nueva lista';
   $('#borrar-lista').hidden = !id;
-  const lista = id && almacen.datos().listas[id];
-  campoNombre.value = lista?.nombre ?? '';
-  campoColor.value = lista?.color ?? '';
-  $('#colores-quitados').hidden = ajustes.leer().tiendas;
-  ponerColor(dLista, lista);
+  campoNombre.value = nombreAntes;
+  marcarColor(lista?.color);
   $('#mas-sugerencias').replaceChildren(...(id ? [] : sugerencias()));
   abrir(dLista);
   if (!id) campoNombre.focus();
@@ -641,16 +661,12 @@ function abrirLista(id = null) {
 
 $('form', dLista).onsubmit = (e) => {
   e.preventDefault();
-  if (!campoNombre.value.trim()) return campoNombre.focus();
+  const nombre = campoNombre.value.trim();
+  if (!nombre) return campoNombre.focus();
   dLista.close();
-  if (!listaEditada) return crearLista(campoNombre.value, campoColor.value);
-  // Solo lo que ha cambiado, para no pisar lo que otra persona haya tocado mientras tanto.
-  const antes = almacen.datos().listas[listaEditada];
-  const campos = { nombre: campoNombre.value.trim(), color: campoColor.value };
-  for (const clave of Object.keys(campos)) if (campos[clave] === (antes?.[clave] ?? '')) delete campos[clave];
-  if (antes && Object.keys(campos).length) almacen.editarLista(listaEditada, campos);
+  if (!listaEditada) crearLista(nombre, campoColor.value);
+  else if (nombre !== nombreAntes) almacen.editarLista(listaEditada, { nombre });
 };
-$('form', dLista).onchange = () => ponerColor(dLista, { color: campoColor.value });
 
 function crearLista(nombre, color) {
   const id = almacen.crearLista(nombre, color);
@@ -826,22 +842,64 @@ const dAjustes = $('#d-ajustes');
 const fAjustes = $('#f-ajustes');
 
 function abrirAjustes() {
-  const { cabecera, tiendas, pantalla, ...elegidos } = ajustes.leer();
-  for (const [nombre, valor] of Object.entries(elegidos)) fAjustes.elements[nombre].value = valor;
-  fAjustes.elements.cabecera.checked = cabecera;
-  fAjustes.elements.tiendas.checked = tiendas;
-  fAjustes.elements.pantalla.checked = pantalla;
-  $('#olvidar').open = false;
+  const { tema, letra, pantalla } = ajustes.leer();
+  const campos = fAjustes.elements;
+  campos.tema.value = tema;
+  campos.letra.value = letra;
+  campos.pantalla.checked = pantalla;
+  for (const plegable of dAjustes.querySelectorAll('details')) plegable.open = false;
+  pintarColores();
   pintarOlvidar();
   abrir(dAjustes);
 }
 
 fAjustes.onchange = ({ target }) => {
+  if (target.closest('.colores')) return; // Cada paleta se ocupa de lo suyo.
   ajustes.cambiar({ [target.name]: target.type === 'checkbox' ? target.checked : target.value });
   revisarPantalla();
-  pintar();
+  if (target.name === 'letra') target.closest('fieldset').scrollIntoView({ block: 'nearest' }); // Al crecer todo, se iría de la vista.
 };
 fAjustes.onsubmit = (e) => e.preventDefault();
+
+/** Todo lo que puede llevar color, en un solo sitio: se toca una fila y se elige. */
+const filasDeColor = new Map();
+
+function pintarColores() {
+  const { cabecera, color } = ajustes.leer();
+  const listas = almacen.listas();
+  ponerFilas($('#colores-app'), [
+    { id: 'cabecera', nombre: 'Cabecera', color: cabecera, ninguno: 'Sin color', poner: (nuevo) => ajustes.cambiar({ cabecera: nuevo }) },
+    { id: 'general', nombre: 'Botones y números', color, poner: (nuevo) => ajustes.cambiar({ color: nuevo }) },
+  ]);
+  $('#colores-tiendas').hidden = listas.length === 0;
+  ponerFilas($('#colores-tiendas > div'), listas.map(({ id, nombre, color: propio = '' }) => (
+    { id, nombre, color: propio, ninguno: 'Sin color propio', poner: (nuevo) => almacen.editarLista(id, { color: nuevo }) })));
+}
+
+function ponerFilas(caja, filas) {
+  const nodos = filas.map((datos) => {
+    if (!filasDeColor.has(datos.id)) filasDeColor.set(datos.id, crearFila(datos));
+    const fila = filasDeColor.get(datos.id);
+    $('.nombre', fila).textContent = datos.nombre;
+    $('small', fila).textContent = COLORES[datos.color] ?? datos.ninguno;
+    ponerColor($('.punto', fila), datos.color);
+    $('.punto', fila).classList.toggle('vacio', datos.id === 'cabecera' && !datos.color);
+    for (const opcion of fila.querySelectorAll('input')) opcion.checked = opcion.value === datos.color;
+    return fila;
+  });
+  if (nodos.length !== caja.children.length || nodos.some((nodo, i) => caja.children[i] !== nodo)) caja.replaceChildren(...nodos);
+}
+
+function crearFila({ id, ninguno, poner }) {
+  const fila = el('details', { name: 'paleta' }, // Con el mismo nombre, al abrir una se cierra la otra.
+    el('summary', null, el('span', { className: 'punto' }), el('span', { className: 'nombre' }), el('small')),
+    paleta(`color-${id}`, ninguno, (color) => {
+      poner(color);
+      pintarColores();
+    }));
+  fila.ontoggle = () => fila.open && fila.scrollIntoView({ block: 'nearest' });
+  return fila;
+}
 
 function pintarOlvidar() {
   const nombres = almacen.habituales();
@@ -900,6 +958,7 @@ document.addEventListener('visibilitychange', () => {
 });
 sincro.iniciar(pintarEstado);
 $('#sin-arrancar').remove();
+ajustes.aplicar(); // La primera vez aún no estaba la cabecera.
 $('.barra').hidden = $('main').hidden = false;
 if (!history.state) history.replaceState(INICIO, '');
 else if (history.state.dialogo) history.back(); // Se ha recargado con una ventana abierta.

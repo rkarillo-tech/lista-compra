@@ -70,13 +70,19 @@ export const nuevoId = () =>
 export function crearLista(nombre, color = '') {
   const limpio = nombre.trim();
   const existente = listas().find((l) => normal(l.nombre) === normal(limpio));
-  if (existente) return existente.id;
+  if (existente) {
+    if (color) editarLista(existente.id, { color });
+    return existente.id;
+  }
   const id = nuevoId();
   cambiar((d) => (d.listas[id] = limpiar({ nombre: limpio, color, creada: Date.now() })));
   return id;
 }
 
-export const editarLista = (id, campos) => cambiar((d) => (d.listas[id] = limpiar({ ...d.listas[id], ...campos })));
+export function editarLista(id, campos) {
+  if (!estado.local.listas[id]) return; // La acaba de borrar otra persona.
+  cambiar((d) => (d.listas[id] = limpiar({ ...d.listas[id], ...campos })));
+}
 
 /** Devuelve lo borrado, listo para pasárselo a `restaurar`. */
 export function borrarLista(id) {

@@ -3,12 +3,15 @@
 
 (() => {
   const CLAVE = 'compra:ajustes';
-  const INICIALES = { tema: 'auto', color: 'amarillo', cabecera: false, tiendas: true, letra: 'normal', pantalla: true };
+  const INICIALES = { tema: 'auto', color: 'amarillo', cabecera: '', letra: 'normal', pantalla: true };
   const oscuro = matchMedia('(prefers-color-scheme: dark)');
 
   function leer() {
     try {
-      return { ...INICIALES, ...JSON.parse(localStorage.getItem(CLAVE)) };
+      const leidos = { ...INICIALES, ...JSON.parse(localStorage.getItem(CLAVE)) };
+      // Antes la cabecera solo podía ir lisa o del color de los botones.
+      if (typeof leidos.cabecera !== 'string') leidos.cabecera = leidos.cabecera ? leidos.color : '';
+      return leidos;
     } catch {
       return INICIALES;
     }
@@ -18,12 +21,14 @@
     const { tema, color, cabecera, letra } = leer();
     const raiz = document.documentElement;
     raiz.dataset.tema = tema === 'auto' ? (oscuro.matches ? 'oscuro' : 'claro') : tema;
-    raiz.dataset.color = color;
     raiz.dataset.letra = letra;
-    raiz.toggleAttribute('data-cabecera', cabecera);
-    // La barra de arriba del móvil, donde está la hora, a juego con la cabecera, que puede llevar el color de una tienda.
-    const estilo = getComputedStyle(document.querySelector('.barra') ?? raiz);
-    document.querySelector('meta[name=theme-color]').content = estilo.getPropertyValue(cabecera ? '--color' : '--papel').trim();
+    // La barra de arriba del móvil, donde está la hora, a juego con la cabecera.
+    raiz.dataset.color = cabecera || color;
+    document.querySelector('meta[name=theme-color]').content = getComputedStyle(raiz).getPropertyValue(cabecera ? '--color' : '--papel').trim();
+    raiz.dataset.color = color;
+    const barra = document.querySelector('.barra'); // Aún no está la primera vez.
+    if (cabecera) barra?.setAttribute('data-color', cabecera);
+    else barra?.removeAttribute('data-color');
   }
 
   function cambiar(cambios) {

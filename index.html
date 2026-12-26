@@ -145,20 +145,8 @@
         <input name="nombre" required maxlength="40" autocomplete="off" placeholder="Mercadona, farmacia, ferretería…">
       </label>
       <div id="mas-sugerencias" class="opciones"></div>
-      <fieldset>
+      <fieldset id="color-lista">
         <legend>Color</legend>
-        <div class="opciones">
-          <label><input type="radio" name="color" value="">Sin color propio</label>
-        </div>
-        <div class="colores">
-          <label data-color="amarillo"><input type="radio" name="color" value="amarillo" aria-label="Amarillo"></label>
-          <label data-color="naranja"><input type="radio" name="color" value="naranja" aria-label="Naranja"></label>
-          <label data-color="rosa"><input type="radio" name="color" value="rosa" aria-label="Rosa"></label>
-          <label data-color="lila"><input type="radio" name="color" value="lila" aria-label="Lila"></label>
-          <label data-color="azul"><input type="radio" name="color" value="azul" aria-label="Azul"></label>
-          <label data-color="verde"><input type="radio" name="color" value="verde" aria-label="Verde"></label>
-        </div>
-        <p id="colores-quitados" class="ayuda">En este dispositivo no se ven los colores de cada tienda. Se cambia en Ajustes.</p>
       </fieldset>
       <footer>
         <button type="button" id="borrar-lista" class="discreto peligro">Eliminar lista</button>
@@ -228,18 +216,13 @@
         </div>
       </fieldset>
       <fieldset>
-        <legend>Color</legend>
-        <div class="colores">
-          <label data-color="amarillo"><input type="radio" name="color" value="amarillo" aria-label="Amarillo"></label>
-          <label data-color="naranja"><input type="radio" name="color" value="naranja" aria-label="Naranja"></label>
-          <label data-color="rosa"><input type="radio" name="color" value="rosa" aria-label="Rosa"></label>
-          <label data-color="lila"><input type="radio" name="color" value="lila" aria-label="Lila"></label>
-          <label data-color="azul"><input type="radio" name="color" value="azul" aria-label="Azul"></label>
-          <label data-color="verde"><input type="radio" name="color" value="verde" aria-label="Verde"></label>
-        </div>
+        <legend>Color de la aplicación</legend>
+        <div id="colores-app"></div>
       </fieldset>
-      <label class="interruptor">Pintar la cabecera de ese color<input type="checkbox" role="switch" name="cabecera"></label>
-      <label class="interruptor"><span>Color propio de cada tienda<small>Se elige con el lápiz de cada lista.</small></span><input type="checkbox" role="switch" name="tiendas"></label>
+      <fieldset id="colores-tiendas">
+        <legend>Color de cada tienda</legend>
+        <div></div>
+      </fieldset>
       <fieldset>
         <legend>Tamaño de letra</legend>
         <div class="opciones">
@@ -250,7 +233,7 @@
       </fieldset>
       <label class="interruptor">Pantalla encendida en las listas<input type="checkbox" role="switch" name="pantalla"></label>
     </form>
-    <p class="ayuda">Solo cambia en este dispositivo.</p>
+    <p class="ayuda">El color de cada tienda lo veis todos. Lo demás solo cambia en este dispositivo.</p>
     <details id="olvidar">
       <summary>Sugerencias al escribir</summary>
       <p class="ayuda">Lo que ya habéis comprado. Quita lo que no quieras que se sugiera; se quita para todos.</p>
