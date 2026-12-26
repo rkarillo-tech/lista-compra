@@ -9,7 +9,8 @@ Una lista por tienda, compartida, que funciona también sin cobertura. La misma 
   - Lo que llega de otro dispositivo se avisa y queda marcado como **Nuevo** hasta que sales de la lista.
   - Dentro de una lista la pantalla no se apaga, salvo que pasen 10 minutos sin tocarla.
 - **Futuras**: lo que quieres comprar más adelante, con foto, precio, nota o enlace, y el total arriba. Cuando toque, ábrelo y cámbialo a una tienda.
-- **+ Nueva lista** crea una tienda con el nombre que quieras. El **lápiz** cambia o elimina una lista o un artículo.
+- **Ajustes** (la rueda dentada): tema claro, sepia u oscuro, color, tamaño de letra y pantalla encendida. Cada dispositivo tiene los suyos. También permite quitar sugerencias, y eso sí se comparte.
+- **+ Nueva lista** crea una tienda con el nombre y el color que quieras. El **lápiz** cambia o elimina una lista o un artículo. El color de cada tienda lo ven todos; quien no lo quiera puede quitarlo en Ajustes.
 
 ## Cómo funciona
 
@@ -22,7 +23,7 @@ No hay servidor ni base de datos: son archivos HTML que se ejecutan en tu móvil
 
 Cada móvil guarda su copia y envía los cambios al momento; los de los demás llegan en unos 15 segundos mientras la aplicación está abierta. Si dos personas cambian cosas a la vez, se juntan los cambios de ambas.
 
-Lo que se compra se recuerda en `lista.json`, en `habituales` (los últimos 500 artículos distintos, con su sitio en cada tienda), así que las sugerencias son las mismas en todos los dispositivos. Para que deje de sugerir algo, borra ahí su entrada.
+Lo que se compra se recuerda en `lista.json`, en `habituales` (los últimos 500 artículos distintos, con su sitio en cada tienda), así que las sugerencias son las mismas en todos los dispositivos. Para que deje de sugerir algo, quítalo en **Ajustes → Sugerencias al escribir**.
 
 ## 1. Publicar la aplicación
 

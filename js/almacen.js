@@ -67,17 +67,16 @@ function cambiar(f) {
 export const nuevoId = () =>
   Date.now().toString(36) + crypto.getRandomValues(new Uint32Array(1))[0].toString(36);
 
-export function crearLista(nombre) {
+export function crearLista(nombre, color = '') {
   const limpio = nombre.trim();
   const existente = listas().find((l) => normal(l.nombre) === normal(limpio));
   if (existente) return existente.id;
   const id = nuevoId();
-  cambiar((d) => (d.listas[id] = { nombre: limpio, creada: Date.now() }));
+  cambiar((d) => (d.listas[id] = limpiar({ nombre: limpio, color, creada: Date.now() })));
   return id;
 }
 
-export const renombrarLista = (id, nombre) =>
-  cambiar((d) => (d.listas[id] = { ...d.listas[id], nombre: nombre.trim() }));
+export const editarLista = (id, campos) => cambiar((d) => (d.listas[id] = limpiar({ ...d.listas[id], ...campos })));
 
 /** Devuelve lo borrado, listo para pasárselo a `restaurar`. */
 export function borrarLista(id) {
@@ -177,6 +176,18 @@ export function quitarComprado(lista) {
   });
   return borrado;
 }
+
+/** Nombres de lo ya comprado, sin repetir y por orden alfabético. */
+export function habituales() {
+  const nombres = new Map(Object.values(estado.local.habituales).map((h) => [normal(h.texto), h.texto]));
+  return [...nombres.values()].sort((a, b) => a.localeCompare(b, 'es'));
+}
+
+/** Deja de sugerir ese nombre, en todas las listas. */
+export const olvidar = (nombre) =>
+  cambiar((d) => {
+    for (const [id, h] of Object.entries(d.habituales)) if (normal(h.texto) === normal(nombre)) delete d.habituales[id];
+  });
 
 export const restaurar = (borrado) =>
   cambiar((d) => {

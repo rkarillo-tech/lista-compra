@@ -8,6 +8,7 @@ import { mantenerEncendida } from './pantalla.js';
 import * as sincro from './sincro.js';
 import { euros, leerPrecio, lineas, sumar } from './texto.js';
 
+const { ajustes } = window; // De aspecto.js, que se carga antes.
 const SUGERENCIAS = ['Supermercado', 'Frutería', 'Farmacia', 'Ferretería'];
 const $ = (selector, raiz = document) => raiz.querySelector(selector);
 
@@ -59,10 +60,12 @@ function irAInicio() {
 function mostrar({ vista, lista }) {
   if (ui.lista && ui.lista !== lista) almacen.darPorVisto(ui.lista); // Al salir de una lista ya se ha visto lo nuevo.
   Object.assign(ui, { vista, lista, ordenando: null });
-  mantenerEncendida(Boolean(lista));
+  revisarPantalla();
   pintar();
   scrollTo(0, 0);
 }
+
+const revisarPantalla = () => mantenerEncendida(Boolean(ui.lista) && ajustes.leer().pantalla);
 
 const entrar = (id) => ver(ancha.matches ? INICIO : { vista: 'compra', lista: id });
 
@@ -112,6 +115,8 @@ function pintar() {
     if (boton.dataset.vista === ui.vista && !ui.lista) boton.setAttribute('aria-current', 'page');
     else boton.removeAttribute('aria-current');
   }
+  ponerColor($('.barra'), listas.find((l) => l.id === ui.lista));
+  ajustes.aplicar();
   $('#vista-compra').hidden = ui.vista !== 'compra';
   $('#vista-futuras').hidden = ui.vista !== 'futuras';
   $('#bienvenida').hidden = listas.length > 0;
@@ -126,13 +131,23 @@ function pintar() {
   recuperarFoco(foco);
 }
 
+const colorDe = (lista) => (ajustes.leer().tiendas && lista?.color) || '';
+
+/** Dentro de `nodo` se usa el color de esa lista, o el elegido en Ajustes si no tiene uno propio. */
+function ponerColor(nodo, lista) {
+  if (colorDe(lista)) nodo.dataset.color = colorDe(lista);
+  else delete nodo.dataset.color;
+}
+
 function pintarIndice(listas) {
-  const entradas = listas.map(({ id, nombre }) => {
+  $('#indice ul').classList.toggle('con-colores', listas.some(colorDe));
+  const entradas = listas.map((l) => {
+    const { id, nombre } = l;
     const pendientes = almacen.articulosDe(id).filter((a) => !a.hecho);
-    return { id, nombre, pendientes: pendientes.length, nuevos: pendientes.filter((a) => almacen.esNuevo(a.id)).length };
+    return { id, nombre, color: colorDe(l), pendientes: pendientes.length, nuevos: pendientes.filter((a) => almacen.esNuevo(a.id)).length };
   });
-  rellenar($('#indice ul'), entradas, ({ id, nombre, pendientes, nuevos }) =>
-    el('li', null,
+  rellenar($('#indice ul'), entradas, ({ id, nombre, color, pendientes, nuevos }) =>
+    el('li', color && { 'data-color': color },
       el('button', { type: 'button', onclick: () => entrar(id) },
         el('span', { className: 'nombre' }, nombre),
         nuevos > 0 && el('span', { className: 'novedades' }, nuevos === 1 ? '1 nuevo' : `${nuevos} nuevos`),
@@ -152,8 +167,9 @@ function pintarColumnas(listas) {
     if (!secciones.has(l.id)) secciones.set(l.id, crearSeccion(l.id));
     const seccion = secciones.get(l.id);
     seccion.classList.toggle('activa', l.id === ui.lista);
+    ponerColor(seccion, l);
     $('.etiqueta', seccion).textContent = l.nombre;
-    $('.editar-lista', seccion).setAttribute('aria-label', `Cambiar el nombre o eliminar ${l.nombre}`);
+    $('.editar-lista', seccion).setAttribute('aria-label', `Cambiar el nombre, el color o eliminar ${l.nombre}`);
     $('.anadir input', seccion).setAttribute('aria-label', `Añadir a ${l.nombre}`);
 
     const todos = almacen.articulosDe(l.id);
@@ -496,7 +512,7 @@ function abrirArticulo(original) {
   fArticulo.elements.precio.value = original.precio === undefined ? '' : String(original.precio).replace('.', ',');
   $('#destinos').replaceChildren(
     ...[...almacen.listas(), { id: FUTURAS, nombre: 'Futuras' }].map((l) =>
-      el('label', null, el('input', { type: 'radio', name: 'lista', value: l.id, checked: l.id === original.lista }), l.nombre)),
+      el('label', colorDe(l) && { 'data-color': colorDe(l) }, el('input', { type: 'radio', name: 'lista', value: l.id, checked: l.id === original.lista }), l.nombre)),
   );
   revisarPrecio();
   mostrarFoto(null);
@@ -606,14 +622,18 @@ dArticulo.addEventListener('close', () => {
 // --- Ventana de lista ---
 
 const dLista = $('#d-lista');
-const campoNombre = $('form', dLista).elements.nombre;
+const { nombre: campoNombre, color: campoColor } = $('form', dLista).elements;
 let listaEditada;
 
 function abrirLista(id = null) {
   listaEditada = id;
   $('#t-lista').textContent = id ? 'Editar lista' : 'Nueva lista';
   $('#borrar-lista').hidden = !id;
-  campoNombre.value = id ? almacen.datos().listas[id].nombre : '';
+  const lista = id && almacen.datos().listas[id];
+  campoNombre.value = lista?.nombre ?? '';
+  campoColor.value = lista?.color ?? '';
+  $('#colores-quitados').hidden = ajustes.leer().tiendas;
+  ponerColor(dLista, lista);
   $('#mas-sugerencias').replaceChildren(...(id ? [] : sugerencias()));
   abrir(dLista);
   if (!id) campoNombre.focus();
@@ -623,12 +643,17 @@ $('form', dLista).onsubmit = (e) => {
   e.preventDefault();
   if (!campoNombre.value.trim()) return campoNombre.focus();
   dLista.close();
-  if (listaEditada) almacen.renombrarLista(listaEditada, campoNombre.value);
-  else crearLista(campoNombre.value);
+  if (!listaEditada) return crearLista(campoNombre.value, campoColor.value);
+  // Solo lo que ha cambiado, para no pisar lo que otra persona haya tocado mientras tanto.
+  const antes = almacen.datos().listas[listaEditada];
+  const campos = { nombre: campoNombre.value.trim(), color: campoColor.value };
+  for (const clave of Object.keys(campos)) if (campos[clave] === (antes?.[clave] ?? '')) delete campos[clave];
+  if (antes && Object.keys(campos).length) almacen.editarLista(listaEditada, campos);
 };
+$('form', dLista).onchange = () => ponerColor(dLista, { color: campoColor.value });
 
-function crearLista(nombre) {
-  const id = almacen.crearLista(nombre);
+function crearLista(nombre, color) {
+  const id = almacen.crearLista(nombre, color);
   entrar(id);
   $('.anadir input', secciones.get(id)).focus();
   return id;
@@ -639,8 +664,9 @@ function sugerencias() {
   const hay = new Set(almacen.listas().map((l) => normal(l.nombre)));
   return SUGERENCIAS.filter((nombre) => !hay.has(normal(nombre))).map((nombre) =>
     el('button', { type: 'button', onclick: () => {
+      const color = dLista.open ? campoColor.value : '';
       dLista.close();
-      const id = crearLista(nombre);
+      const id = crearLista(nombre, color);
       avisar(`${nombre}: lista creada`, () => {
         almacen.borrarLista(id);
       });
@@ -668,6 +694,7 @@ function pintarEstado() {
   const boton = $('#estado');
   // Si todo va bien, no se dice nada.
   boton.hidden = !['error', 'sin-conexion'].includes(tipo);
+  $('#compartir').hidden = !boton.hidden; // Los dos abren la misma ventana.
   boton.textContent = tipo === 'error' ? 'No se comparte' : 'Sin conexión';
   boton.classList.toggle('error', tipo === 'error');
 
@@ -793,6 +820,45 @@ $('form', dUnirse).onsubmit = async (e) => {
   }
 };
 
+// --- Ajustes ---
+
+const dAjustes = $('#d-ajustes');
+const fAjustes = $('#f-ajustes');
+
+function abrirAjustes() {
+  const { cabecera, tiendas, pantalla, ...elegidos } = ajustes.leer();
+  for (const [nombre, valor] of Object.entries(elegidos)) fAjustes.elements[nombre].value = valor;
+  fAjustes.elements.cabecera.checked = cabecera;
+  fAjustes.elements.tiendas.checked = tiendas;
+  fAjustes.elements.pantalla.checked = pantalla;
+  $('#olvidar').open = false;
+  pintarOlvidar();
+  abrir(dAjustes);
+}
+
+fAjustes.onchange = ({ target }) => {
+  ajustes.cambiar({ [target.name]: target.type === 'checkbox' ? target.checked : target.value });
+  revisarPantalla();
+  pintar();
+};
+fAjustes.onsubmit = (e) => e.preventDefault();
+
+function pintarOlvidar() {
+  const nombres = almacen.habituales();
+  $('#olvidar').hidden = nombres.length === 0;
+  rellenar($('#olvidar ul'), nombres, (nombre) => {
+    const li = el('li', null, nombre,
+      el('button', { type: 'button', className: 'icono', 'aria-label': `No sugerir ${nombre}`, onclick: () => {
+        const puesto = [...li.parentElement.children].indexOf(li);
+        almacen.olvidar(nombre);
+        pintarOlvidar();
+        const botones = document.querySelectorAll('#olvidar li button');
+        (botones[Math.min(puesto, botones.length - 1)] ?? $('.cerrar', dAjustes)).focus({ preventScroll: true });
+      } }, '×'));
+    return li;
+  });
+}
+
 // --- Arranque ---
 
 for (const boton of document.querySelectorAll('[data-vista]')) {
@@ -804,6 +870,7 @@ $('#anadir-futura').onsubmit = (e) => anadirDesde(e, FUTURAS);
 pegarEn($('#anadir-futura').elements.texto, FUTURAS);
 $('#estado').onclick = () => abrirCompartir();
 $('#compartir').onclick = () => abrirCompartir();
+$('#ajustes').onclick = abrirAjustes;
 $('#tengo-invitacion').onclick = () => abrirCompartir('invitacion');
 $('#sugerencias').append(
   ...sugerencias(),
@@ -836,7 +903,7 @@ $('#sin-arrancar').remove();
 $('.barra').hidden = $('main').hidden = false;
 if (!history.state) history.replaceState(INICIO, '');
 else if (history.state.dialogo) history.back(); // Se ha recargado con una ventana abierta.
-mantenerEncendida(Boolean(ui.lista));
+revisarPantalla();
 pintar();
 pintarEstado();
 const alEnsanchar = () => ancha.matches && ui.lista && irAInicio(); // Al girar una tableta, por ejemplo.

@@ -155,3 +155,13 @@ test('orden y precio se guardan, y si no son números se ignoran', () => {
   const { pan } = leerArchivo(escribirArchivo(datos, 1)).datos.articulos;
   assert.equal('orden' in pan || 'precio' in pan, false);
 });
+
+test('el color de una lista se guarda y se junta con otros cambios', () => {
+  const verde = con((d) => (d.listas.m.color = 'verde'));
+  const otroNombre = con((d) => (d.listas.m.nombre = 'Mercadona centro'));
+  const { m } = leerArchivo(escribirArchivo(fusionar(base, verde, otroNombre), 1)).datos.listas;
+  assert.deepEqual(m, { nombre: 'Mercadona centro', creada: 1, color: 'verde' });
+  assert.equal('color' in fusionar(verde, base, verde).listas.m, false, 'quitarlo también se propaga');
+  const raro = con((d) => (d.listas.m.color = 7));
+  assert.equal('color' in leerArchivo(escribirArchivo(raro, 1)).datos.listas.m, false);
+});

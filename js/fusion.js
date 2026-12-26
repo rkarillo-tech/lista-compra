@@ -28,7 +28,7 @@ export function leerArchivo(texto) {
   const datos = vacio();
   for (const [id, l] of Object.entries(crudo.listas)) {
     if (!idValido(id) || !esObjeto(l) || typeof l.nombre !== 'string') continue;
-    datos.listas[id] = limpiar({ ...l, creada: Number(l.creada) || 0 });
+    datos.listas[id] = limpiar({ ...l, creada: Number(l.creada) || 0, color: typeof l.color === 'string' ? l.color : '' });
   }
   for (const [id, a] of Object.entries(crudo.articulos)) {
     if (!idValido(id) || !esObjeto(a) || typeof a.texto !== 'string' || !idValido(a.lista)) continue;
