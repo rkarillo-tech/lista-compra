@@ -1,0 +1,10 @@
+{
+  "name": "lista-compra",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node herramientas/servidor.js",
+    "demo": "node herramientas/servidor.js --demo",
+    "test": "node --test \"pruebas/*.test.js\""
+  }
+}

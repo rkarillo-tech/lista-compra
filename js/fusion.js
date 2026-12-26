@@ -1,0 +1,138 @@
+// Formato del archivo lista.json y fusión de cambios. Sin DOM ni red: se prueba con `npm test`.
+
+export const FUTURAS = 'futuras';
+const ID_VALIDO = /^[\w-]{1,60}$/;
+
+export const vacio = () => ({ listas: {}, articulos: {} });
+
+export class ErrorArchivo extends Error {}
+
+/** Quita los campos vacíos para que el archivo quede corto y legible. */
+export function limpiar(registro) {
+  return Object.fromEntries(
+    Object.entries(registro).filter(([, v]) => v !== undefined && v !== null && v !== '' && v !== false),
+  );
+}
+
+export function leerArchivo(texto) {
+  let crudo;
+  try {
+    crudo = JSON.parse(texto);
+  } catch {
+    throw new ErrorArchivo('lista.json no se puede leer: tiene un error de formato.');
+  }
+  if (!esObjeto(crudo) || !esObjeto(crudo.listas) || !esObjeto(crudo.articulos)) {
+    throw new ErrorArchivo('lista.json no tiene el formato de esta aplicación.');
+  }
+
+  const datos = vacio();
+  for (const [id, l] of Object.entries(crudo.listas)) {
+    if (!idValido(id) || !esObjeto(l) || typeof l.nombre !== 'string') continue;
+    datos.listas[id] = limpiar({ ...l, creada: Number(l.creada) || 0 });
+  }
+  for (const [id, a] of Object.entries(crudo.articulos)) {
+    if (!idValido(id) || !esObjeto(a) || typeof a.texto !== 'string' || !idValido(a.lista)) continue;
+    datos.articulos[id] = limpiar({
+      ...a,
+      creado: Number(a.creado) || 0,
+      hecho: a.hecho === true,
+      nota: typeof a.nota === 'string' ? a.nota : '',
+      foto: idValido(a.foto) ? a.foto : '',
+    });
+  }
+  return { datos, rev: Number(crudo.rev) || 0 };
+}
+
+export function escribirArchivo(datos, rev) {
+  const ordenar = (mapa, campo) =>
+    Object.fromEntries(Object.entries(mapa).sort(([, a], [, b]) => (a[campo] ?? 0) - (b[campo] ?? 0)));
+  return (
+    JSON.stringify(
+      { rev, listas: ordenar(datos.listas, 'creada'), articulos: ordenar(datos.articulos, 'creado') },
+      null,
+      2,
+    ) + '\n'
+  );
+}
+
+/**
+ * Fusión a tres bandas. `base` es lo último que se sincronizó, y sirve para saber
+ * quién cambió qué: por eso no hacen falta relojes ni marcas de borrado.
+ * - Si solo uno cambió un campo, gana ese cambio.
+ * - Si los dos cambiaron el mismo campo, gana el local.
+ * - Si uno borra algo que el otro ha editado, se conserva.
+ */
+export function fusionar(base, local, remoto) {
+  const listas = fusionarMapa(base.listas, local.listas, remoto.listas);
+  const articulos = fusionarMapa(base.articulos, local.articulos, remoto.articulos);
+
+  // Un artículo nunca se queda sin lista: si la borraron mientras tanto, vuelve.
+  for (const a of Object.values(articulos)) {
+    if (a.lista === FUTURAS || listas[a.lista]) continue;
+    listas[a.lista] =
+      local.listas[a.lista] ??
+      remoto.listas[a.lista] ??
+      base.listas[a.lista] ?? { nombre: 'Sin nombre', creada: a.creado };
+  }
+  return { listas, articulos };
+}
+
+function fusionarMapa(base, local, remoto) {
+  const salida = {};
+  for (const id of new Set([...Object.keys(remoto), ...Object.keys(local)])) {
+    const b = base[id];
+    const l = local[id];
+    const r = remoto[id];
+    if (l && r) salida[id] = fusionarCampos(b ?? {}, l, r);
+    else if (!b || !mismoRegistro(l ?? r, b)) salida[id] = l ?? r;
+  }
+  return salida;
+}
+
+function fusionarCampos(base, local, remoto) {
+  const salida = {};
+  for (const campo of new Set([...Object.keys(remoto), ...Object.keys(local)])) {
+    salida[campo] = local[campo] === base[campo] ? remoto[campo] : local[campo];
+  }
+  return limpiar(salida);
+}
+
+function mismoRegistro(a, b) {
+  const campos = new Set([...Object.keys(a), ...Object.keys(b)]);
+  return [...campos].every((c) => a[c] === b[c]);
+}
+
+function mismoMapa(a, b) {
+  const ids = Object.keys(a);
+  return ids.length === Object.keys(b).length && ids.every((id) => b[id] && mismoRegistro(a[id], b[id]));
+}
+
+export const iguales = (a, b) => mismoMapa(a.listas, b.listas) && mismoMapa(a.articulos, b.articulos);
+
+/**
+ * Al unirse por primera vez a una lista compartida, «Mercadona» de este dispositivo
+ * y «Mercadona» de la compartida pasan a ser la misma lista.
+ */
+export function unirPorNombre(local, remoto) {
+  const porNombre = new Map(Object.entries(remoto.listas).map(([id, l]) => [normal(l.nombre), id]));
+  const cambio = {};
+  const listas = {};
+  for (const [id, l] of Object.entries(local.listas)) {
+    const destino = remoto.listas[id] ? undefined : porNombre.get(normal(l.nombre));
+    if (destino) cambio[id] = destino;
+    else listas[id] = l;
+  }
+  const articulos = {};
+  for (const [id, a] of Object.entries(local.articulos)) {
+    articulos[id] = cambio[a.lista] ? { ...a, lista: cambio[a.lista] } : a;
+  }
+  return { listas, articulos };
+}
+
+export const fotosDe = (datos) =>
+  new Set(Object.values(datos.articulos).map((a) => a.foto).filter(Boolean));
+
+export const normal = (texto) => texto.trim().toLocaleLowerCase('es');
+
+const esObjeto = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
+const idValido = (v) => typeof v === 'string' && ID_VALIDO.test(v) && v !== '__proto__';

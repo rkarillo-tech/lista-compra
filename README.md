@@ -1,0 +1,54 @@
+# Lista de la compra
+
+Una lista por tienda, compartida, que funciona también sin cobertura. La misma web sirve para el móvil (se instala como una aplicación) y para el ordenador, donde se ven todas las listas a la vez.
+
+- **Compra**: una lista por tienda. Toca un artículo para marcarlo; «Quitar» limpia lo comprado.
+- **Futuras**: lo que quieres comprar más adelante, con foto, nota o enlace. Cuando toque, ábrelo y cámbialo a una tienda.
+- **+ Nueva lista** crea una tienda con el nombre que quieras. El **lápiz** cambia o elimina una lista o un artículo.
+
+## Cómo funciona
+
+No hay servidor ni base de datos: son archivos HTML que se ejecutan en tu móvil. Solo tienen que estar en una dirección `https`, porque los navegadores no dejan instalar una web abierta como archivo con doble clic. Se usan dos repositorios de GitHub:
+
+| Repositorio | Visibilidad | Contenido |
+| --- | --- | --- |
+| Este | Público | La aplicación. No contiene datos tuyos. |
+| `lista-compra-datos` | **Privado** | `lista.json` (texto, se puede leer y editar a mano) y la carpeta `fotos/` |
+
+Cada móvil guarda su copia y envía los cambios al momento; los de los demás llegan en unos 15 segundos mientras la aplicación está abierta. Si dos personas cambian cosas a la vez, se juntan los cambios de ambas.
+
+## 1. Publicar la aplicación
+
+1. Sube esta carpeta a un repositorio **público** (GitHub Pages gratis lo exige).
+2. En ese repositorio: **Settings → Pages → Deploy from a branch → `main` / `(root)` → Save**.
+3. En un par de minutos estará en `https://TU-USUARIO.github.io/NOMBRE-DEL-REPOSITORIO/`.
+
+## 2. Compartir la lista
+
+Lo hace una sola persona, una vez. En la aplicación, **Compartir → Quiero compartir la mía**, que lleva a los dos pasos en GitHub:
+
+1. Crear el repositorio privado `lista-compra-datos`.
+2. Crear la llave (un *fine-grained token*). En **Repository access** elige **Only select repositories** y marca solo `lista-compra-datos`. El permiso **Contents: Read and write** ya viene puesto.
+
+Pega los dos datos y pulsa **Enviar invitación**. Los demás solo abren el enlace; no necesitan cuenta de GitHub.
+
+> **El enlace de invitación lleva la llave dentro.** Quien lo tenga puede ver y cambiar la lista, pero nada más de tu GitHub. Para echar a alguien, borra la llave en [GitHub → Fine-grained tokens](https://github.com/settings/personal-access-tokens), crea otra, ponla en **Compartir** y vuelve a invitar a los demás.
+
+## 3. Ponerla en el móvil
+
+- **Android (Chrome)**: menú ⋮ → **Añadir a pantalla de inicio**.
+- **iPhone (Safari)**: Compartir → **Añadir a pantalla de inicio**. En el iPhone la aplicación instalada no comparte datos con Safari, así que ábrela desde el icono y pega ahí la invitación: **Me han pasado una invitación**.
+
+## Recuperar algo borrado
+
+Cada cambio queda en el historial del repositorio de datos (**Commits**). Eso incluye las fotos: aunque las quites de la lista, siguen en el historial.
+
+## Desarrollo
+
+Sin dependencias ni compilación. Hace falta Node 22.
+
+```sh
+npm run demo   # con un GitHub simulado: repositorio demo/lista, llave prueba
+npm start      # conectada al GitHub real
+npm test       # pruebas de la fusión de cambios
+```

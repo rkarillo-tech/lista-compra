@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Lista de la compra</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com; img-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#151513" media="(prefers-color-scheme: dark)">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="iconos/icono.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="iconos/icono-180.png">
+  <link rel="stylesheet" href="estilos.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <!-- Si se abre el archivo con doble clic, el navegador no deja arrancar la aplicación. app.js quita este aviso. -->
+  <p id="sin-arrancar" class="sin-arrancar">Esta aplicación se abre desde su dirección web, no desde el archivo. En README.md está cómo publicarla gratis en unos minutos.</p>
+
+  <header class="barra" hidden>
+    <nav class="vistas" aria-label="Secciones">
+      <button type="button" data-vista="compra">Compra</button>
+      <button type="button" data-vista="futuras">Futuras</button>
+    </nav>
+    <div role="status"><button type="button" id="estado" class="estado" hidden></button></div>
+    <button type="button" id="compartir" class="discreto">Compartir</button>
+  </header>
+
+  <main hidden>
+    <section id="vista-compra" aria-label="Compra">
+      <div class="fila-tiendas">
+        <nav id="tiendas" class="tiendas" aria-label="Listas"></nav>
+        <button type="button" id="editar-activa" class="icono" aria-label="Cambiar el nombre o eliminar esta lista"></button>
+      </div>
+      <div id="columnas" class="columnas"></div>
+      <div id="bienvenida" class="bienvenida" hidden>
+        <h1>¿Dónde compras?</h1>
+        <p>Crea una lista para cada sitio, con el nombre que quieras. Podrás añadir más, cambiarlas o eliminarlas.</p>
+        <div id="sugerencias" class="opciones"></div>
+        <button type="button" id="tengo-invitacion" class="discreto">Me han pasado una invitación</button>
+      </div>
+    </section>
+
+    <section id="vista-futuras" aria-label="Futuras compras" hidden>
+      <p id="sin-futuras" class="nada">Guarda aquí lo que quieras comprar más adelante, con foto si te ayuda.</p>
+      <ul id="tarjetas" class="tarjetas"></ul>
+      <form id="anadir-futura" class="anadir">
+        <label class="icono camara">
+          <input type="file" accept="image/*" id="foto-futura" aria-label="Añadir con foto">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5h3.2L9 5h6l1.8 2.5H20V19H4z"/><circle cx="12" cy="13" r="3.4"/></svg>
+        </label>
+        <input name="texto" aria-label="Añadir a futuras compras" placeholder="Para más adelante…" autocomplete="off" enterkeyhint="done" maxlength="200">
+        <button aria-label="Añadir">+</button>
+      </form>
+    </section>
+  </main>
+
+  <div id="aviso" class="aviso" role="status" hidden></div>
+
+  <template id="lapiz">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 19.5l1-4.2L16.3 4.5a2.26 2.26 0 0 1 3.2 3.2L8.7 18.5z"/></svg>
+  </template>
+
+  <template id="plantilla-lista">
+    <section class="lista">
+      <header>
+        <h2><span class="etiqueta"></span></h2>
+        <button type="button" class="icono"></button>
+      </header>
+      <ul class="pendientes"></ul>
+      <p class="nada">Nada pendiente.</p>
+      <form class="anadir">
+        <input name="texto" placeholder="Añadir…" autocomplete="off" enterkeyhint="done" maxlength="200">
+        <button aria-label="Añadir">+</button>
+      </form>
+      <div class="comprado">
+        <div class="cabecera">
+          <h3>Comprado</h3>
+          <button type="button" class="discreto">Quitar</button>
+        </div>
+        <ul class="hechos"></ul>
+      </div>
+    </section>
+  </template>
+
+  <dialog id="d-articulo" aria-labelledby="t-articulo">
+    <form>
+      <header>
+        <h2 id="t-articulo"></h2>
+        <button type="button" class="icono cerrar" aria-label="Cerrar">×</button>
+      </header>
+      <div class="foto">
+        <img id="foto-articulo" alt="" hidden>
+        <div class="acciones">
+          <label class="boton"><input type="file" accept="image/*" id="elegir-foto"><span id="texto-foto"></span></label>
+          <button type="button" id="quitar-foto" class="discreto">Quitar foto</button>
+        </div>
+      </div>
+      <label class="campo">Nombre
+        <input name="texto" required maxlength="200" autocomplete="off">
+      </label>
+      <label class="campo">Nota
+        <textarea name="nota" rows="2" maxlength="1000" placeholder="Precio, talla, enlace…"></textarea>
+      </label>
+      <fieldset>
+        <legend>Lista</legend>
+        <div id="destinos" class="opciones"></div>
+      </fieldset>
+      <footer>
+        <button type="button" id="borrar-articulo" class="discreto peligro">Eliminar</button>
+        <button class="principal">Guardar</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="d-lista" aria-labelledby="t-lista">
+    <form>
+      <header>
+        <h2 id="t-lista"></h2>
+        <button type="button" class="icono cerrar" aria-label="Cerrar">×</button>
+      </header>
+      <label class="campo">Nombre
+        <input name="nombre" required maxlength="40" autocomplete="off" placeholder="Mercadona, farmacia, ferretería…">
+      </label>
+      <div id="mas-sugerencias" class="opciones"></div>
+      <footer>
+        <button type="button" id="borrar-lista" class="discreto peligro">Eliminar lista</button>
+        <button class="principal">Guardar</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="d-compartir" aria-labelledby="t-compartir">
+    <header>
+      <h2 id="t-compartir">Compartir</h2>
+      <button type="button" class="icono cerrar" aria-label="Cerrar">×</button>
+    </header>
+    <p id="error-sincro" class="error" role="alert" hidden></p>
+
+    <div id="conectada">
+      <p id="resumen-conexion"></p>
+      <button type="button" id="invitar" class="principal ancho">Enviar invitación</button>
+      <p class="ayuda">El enlace lleva dentro la llave de la lista: quien lo tenga puede verla y cambiarla. Mándalo solo a quien compre contigo.</p>
+      <button type="button" id="desconectar" class="discreto">Desconectar este dispositivo</button>
+    </div>
+
+    <div id="sin-conectar">
+      <details id="con-invitacion">
+        <summary>Tengo una invitación</summary>
+        <form id="f-invitacion">
+          <label class="campo">Enlace que te han pasado
+            <input name="enlace" required autocomplete="off" spellcheck="false">
+          </label>
+          <button class="principal">Unirme</button>
+        </form>
+      </details>
+      <details id="con-repositorio">
+        <summary>Quiero compartir la mía</summary>
+        <p class="ayuda">La lista se guarda en un repositorio privado de tu GitHub. Se prepara una vez; los demás solo tienen que abrir un enlace.</p>
+        <ol>
+          <li><a href="https://github.com/new?name=lista-compra-datos&amp;visibility=private" target="_blank" rel="noopener noreferrer">Crea el repositorio</a>. Déjalo en «Private».</li>
+          <li><a href="https://github.com/settings/personal-access-tokens/new?name=Lista+de+la+compra&amp;expires_in=none&amp;contents=write" target="_blank" rel="noopener noreferrer">Crea la llave</a>. En «Repository access» elige «Only select repositories» y marca solo ese repositorio.</li>
+          <li>Copia aquí los dos datos.</li>
+        </ol>
+        <form id="f-conectar">
+          <label class="campo">Repositorio
+            <input name="repo" required autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="usuario/lista-compra-datos">
+          </label>
+          <label class="campo">Llave
+            <input name="llave" type="password" required autocomplete="off" placeholder="github_pat_…">
+          </label>
+          <button class="principal">Conectar</button>
+        </form>
+      </details>
+    </div>
+  </dialog>
+
+  <dialog id="d-unirse" aria-labelledby="t-unirse">
+    <form>
+      <header>
+        <h2 id="t-unirse">Te han invitado a una lista</h2>
+        <button type="button" class="icono cerrar" aria-label="Cerrar">×</button>
+      </header>
+      <p id="texto-unirse"></p>
+      <p class="error" role="alert" hidden></p>
+      <footer><button class="principal">Unirme</button></footer>
+    </form>
+  </dialog>
+</body>
+</html>
