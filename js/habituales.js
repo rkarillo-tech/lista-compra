@@ -1,6 +1,6 @@
 // Lo que ya se ha comprado otras veces, para sugerirlo al escribir. Sin DOM ni red: se prueba con `npm test`.
 
-import { FUTURAS, limpiar, normal } from './fusion.js';
+import { esFutura, limpiar, normal } from './fusion.js';
 
 const MAXIMO = 500; // Al pasarse, se olvida lo que hace más tiempo que no se compra.
 
@@ -28,7 +28,7 @@ export function sugerir(datos, lista, escrito, cuantos = 4) {
   if (!busca) return [];
   const articulos = Object.values(datos.articulos);
   const comprados = articulos
-    .filter((a) => a.hecho && a.lista !== FUTURAS)
+    .filter((a) => a.hecho && !esFutura(datos, a.lista))
     .map((a) => ({ ...a, comprado: a.creado }));
   const orden = (h) => [h.lista === lista, sinTildes(h.texto).startsWith(busca), h.comprado].map(Number);
 

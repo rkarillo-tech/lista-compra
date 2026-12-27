@@ -1,6 +1,6 @@
 // Datos en este dispositivo. Todo se guarda aquí primero; la sincronización va detrás.
 
-import { fusionar, iguales, limpiar, llegados, normal, unirPorNombre, vacio } from './fusion.js';
+import { FUTURAS, esFutura, fusionar, iguales, limpiar, llegados, normal, unirPorNombre, vacio } from './fusion.js';
 import { recordar, sitioDe } from './habituales.js';
 import { colocar, porOrden } from './orden.js';
 
@@ -46,10 +46,26 @@ export const leerEstado = () => estado;
 export const datos = () => estado.local;
 export const hayPendientes = () => !iguales(estado.local, estado.base);
 
-export const listas = () =>
+const todas = () =>
   Object.entries(estado.local.listas)
     .map(([id, l]) => ({ id, ...l }))
     .sort((a, b) => (a.creada ?? 0) - (b.creada ?? 0));
+
+/** Las tiendas. */
+export const listas = () => todas().filter((l) => !l.futura);
+
+// La lista de Futuras que hay de entrada. No se guarda hasta que se cambia: si se le pone otro
+// nombre o color o, al eliminarla, como `oculta`.
+const VARIOS = { nombre: 'Varios', futura: true, creada: 0 };
+
+/** Las listas de Futuras. Siempre hay al menos una, y ninguna con artículos se queda sin verse. */
+export function futuras() {
+  const propias = todas().filter((l) => l.futura && !(l.oculta && !articulosDe(l.id).length));
+  const falta = !propias.length || !estado.local.listas[FUTURAS];
+  return falta ? [{ id: FUTURAS, ...VARIOS }, ...propias] : propias;
+}
+
+export const buscarLista = (id) => [...listas(), ...futuras()].find((l) => l.id === id);
 
 export const articulosDe = (lista) =>
   Object.entries(estado.local.articulos)
@@ -67,31 +83,34 @@ function cambiar(f) {
 export const nuevoId = () =>
   Date.now().toString(36) + crypto.getRandomValues(new Uint32Array(1))[0].toString(36);
 
-export function crearLista(nombre, color = '') {
+/** `futura`: es una lista de Futuras y no una tienda. Si ya hay una con ese nombre, devuelve esa. */
+export function crearLista(nombre, color = '', futura = false) {
   const limpio = nombre.trim();
-  const existente = listas().find((l) => normal(l.nombre) === normal(limpio));
+  const existente = (futura ? futuras() : listas()).find((l) => normal(l.nombre) === normal(limpio));
   if (existente) {
     if (color) editarLista(existente.id, { color });
     return existente.id;
   }
   const id = nuevoId();
-  cambiar((d) => (d.listas[id] = limpiar({ nombre: limpio, color, creada: Date.now() })));
+  cambiar((d) => (d.listas[id] = limpiar({ nombre: limpio, color, futura, creada: Date.now() })));
   return id;
 }
 
 export function editarLista(id, campos) {
-  if (!estado.local.listas[id]) return; // La acaba de borrar otra persona.
-  cambiar((d) => (d.listas[id] = limpiar({ ...d.listas[id], ...campos })));
+  const antes = estado.local.listas[id] ?? (id === FUTURAS && VARIOS);
+  if (!antes) return; // La acaba de borrar otra persona.
+  cambiar((d) => (d.listas[id] = limpiar({ ...antes, ...campos, oculta: false })));
 }
 
 /** Devuelve lo borrado, listo para pasárselo a `restaurar`. */
 export function borrarLista(id) {
-  const borrado = { listas: { [id]: estado.local.listas[id] }, articulos: {} };
+  const borrado = { listas: { [id]: estado.local.listas[id] ?? VARIOS }, articulos: {} };
   for (const [clave, a] of Object.entries(estado.local.articulos)) {
     if (a.lista === id) borrado.articulos[clave] = a;
   }
   cambiar((d) => {
-    delete d.listas[id];
+    if (id === FUTURAS) d.listas[id] = { ...VARIOS, oculta: true };
+    else delete d.listas[id];
     for (const clave of Object.keys(borrado.articulos)) delete d.articulos[clave];
   });
   return borrado;
@@ -223,7 +242,8 @@ export function asentar(inicio, fusion, rev) {
   const hayNovedades = !iguales(local, estado.local);
   // Al unirse por primera vez llega la lista entera: ahí no hay nada que resaltar.
   const ids = estado.rev === null ? [] : llegados(estado.local, local);
-  const nuevos = [...new Set([...estado.nuevos, ...ids])].filter((id) => local.articulos[id] && !local.articulos[id].hecho);
+  const enTienda = (a) => a && !a.hecho && !esFutura(local, a.lista);
+  const nuevos = [...new Set([...estado.nuevos, ...ids])].filter((id) => enTienda(local.articulos[id]));
   guardar({ local, base: fusion, rev, nuevos });
   if (hayNovedades) avisar(false, ids);
 }

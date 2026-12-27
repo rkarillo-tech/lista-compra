@@ -2,7 +2,7 @@
 
 import * as almacen from './almacen.js';
 import * as fotos from './fotos.js';
-import { FUTURAS, fotosDe, normal } from './fusion.js';
+import { FUTURAS, esFutura, fotosDe, normal } from './fusion.js';
 import { sugerir } from './habituales.js';
 import { mantenerEncendida } from './pantalla.js';
 import * as sincro from './sincro.js';
@@ -10,6 +10,7 @@ import { euros, leerPrecio, lineas, sumar } from './texto.js';
 
 const { ajustes } = window; // De aspecto.js, que se carga antes.
 const SUGERENCIAS = ['Supermercado', 'Frutería', 'Farmacia', 'Ferretería'];
+const SUGERENCIAS_FUTURAS = ['Viajes', 'Regalos', 'Casa', 'Ropa'];
 const $ = (selector, raiz = document) => raiz.querySelector(selector);
 
 function el(etiqueta, props, ...hijos) {
@@ -54,7 +55,7 @@ function paleta(name, ninguno, poner) {
 
 const ancha = matchMedia('(min-width: 760px)');
 const { vista, lista } = history.state ?? INICIO; // Al recargar se sigue donde se estaba.
-const ui = { vista, lista };
+const ui = { vista, lista, futura: sessionStorage.getItem('compra:futura') };
 
 const enInicio = () => ui.vista === 'compra' && !ui.lista;
 
@@ -87,7 +88,23 @@ function mostrar({ vista, lista }) {
 
 const revisarPantalla = () => mantenerEncendida(Boolean(ui.lista) && ajustes.leer().pantalla);
 
-const entrar = (id) => ver(ancha.matches ? INICIO : { vista: 'compra', lista: id });
+function entrar(id) {
+  if (!esFutura(almacen.datos(), id)) return ver(ancha.matches ? INICIO : { vista: 'compra', lista: id });
+  elegirFutura(id);
+  if (ui.vista !== 'futuras') ver({ vista: 'futuras', lista: null });
+}
+
+/** En Futuras, sus listas se cambian ahí mismo: no son otra pantalla de la que haya que volver. */
+function elegirFutura(id) {
+  ui.futura = id;
+  sessionStorage.setItem('compra:futura', id); // Al recargar se sigue en la misma.
+  pintar();
+}
+
+function futuraElegida() {
+  const listas = almacen.futuras();
+  return listas.find((l) => l.id === ui.futura) ?? listas[0];
+}
 
 let faltaVolver = false; // Hay una ventana en el historial que aún no se ha quitado.
 
@@ -214,7 +231,7 @@ function crearSeccion(id) {
   };
   $('.anadir', seccion).onsubmit = (e) => anadirDesde(e, id);
   $('.anadir input', seccion).oninput = () => pintarHabituales(seccion, id);
-  pegarEn($('.anadir input', seccion), id);
+  pegarEn($('.anadir input', seccion), () => id);
   $('.habituales', seccion).onmousedown = (e) => e.preventDefault(); // Que no se cierre el teclado.
   return seccion;
 }
@@ -258,7 +275,22 @@ function fila(a) {
 }
 
 function pintarFuturas() {
-  const articulos = almacen.articulosDe(FUTURAS).reverse();
+  const { id, nombre, color } = futuraElegida();
+  const articulos = almacen.articulosDe(id).reverse();
+  ponerColor($('#vista-futuras'), color);
+  $('#vista-futuras .etiqueta').textContent = nombre;
+  $('#vista-futuras .editar-lista').setAttribute('aria-label', `Cambiar el nombre, el color o eliminar ${nombre}`);
+  $('#anadir-futura').elements.texto.setAttribute('aria-label', `Añadir a ${nombre}`);
+
+  const grupos = almacen.futuras().map((l) => ({ id: l.id, nombre: l.nombre, color: l.color, cuantos: almacen.articulosDe(l.id).length }));
+  rellenar($('#grupos ul'), grupos, (l) =>
+    el('li', l.color && { 'data-color': l.color },
+      el('button', { type: 'button', value: l.id, onclick: () => elegirFutura(l.id) }, l.nombre, l.cuantos > 0 && el('small', null, String(l.cuantos)))));
+  for (const boton of document.querySelectorAll('#grupos li button')) {
+    if (boton.value === id) boton.setAttribute('aria-current', 'true');
+    else boton.removeAttribute('aria-current');
+  }
+
   $('#sin-futuras').hidden = articulos.length > 0;
   rellenar($('#tarjetas'), articulos, tarjeta);
 
@@ -425,12 +457,12 @@ function anadirDesde(evento, lista) {
 }
 
 /** Si lo pegado tiene varias líneas, cada una es un artículo. Si no, se pega como siempre. */
-function pegarEn(campo, lista) {
+function pegarEn(campo, cual) {
   const repartir = (evento, texto) => {
     const textos = lineas(texto ?? '');
     if (textos.length < 2) return;
     evento.preventDefault();
-    const { ids, deshacer } = almacen.anadirVarios(lista, textos);
+    const { ids, deshacer } = almacen.anadirVarios(cual(), textos);
     if (!ids.length) return avisar('Todo eso ya estaba en la lista');
     avisar(ids.length === 1 ? '1 artículo añadido' : `${ids.length} artículos añadidos`, deshacer);
     for (const id of ids) resaltar($(`[data-id="${id}"]`));
@@ -521,10 +553,11 @@ function abrirArticulo(original) {
   fArticulo.elements.texto.value = original.texto ?? '';
   fArticulo.elements.nota.value = original.nota ?? '';
   fArticulo.elements.precio.value = original.precio === undefined ? '' : String(original.precio).replace('.', ',');
-  $('#destinos').replaceChildren(
-    ...[...almacen.listas(), { id: FUTURAS, nombre: 'Futuras' }].map((l) =>
-      el('label', l.color && { 'data-color': l.color }, el('input', { type: 'radio', name: 'lista', value: l.id, checked: l.id === original.lista }), l.nombre)),
-  );
+  const destino = (l) => el('label', l.color && { 'data-color': l.color },
+    el('input', { type: 'radio', name: 'lista', value: l.id, checked: l.id === original.lista }), l.nombre);
+  $('#destinos').replaceChildren(...almacen.listas().map(destino));
+  $('#destinos').parentElement.hidden = almacen.listas().length === 0;
+  $('#destinos-futuras').replaceChildren(...almacen.futuras().map(destino));
   revisarPrecio();
   mostrarFoto(null);
   if (original.foto) fotos.enlace(original.foto).then((url) => editando?.original === original && !editando.fotoNueva && mostrarFoto(url, true));
@@ -535,10 +568,10 @@ function abrirArticulo(original) {
 /** El precio solo se pide para las futuras compras. */
 function revisarPrecio() {
   const { precio, lista } = fArticulo.elements;
-  precio.disabled = $('#campo-precio').hidden = lista.value !== FUTURAS;
+  precio.disabled = $('#campo-precio').hidden = !esFutura(almacen.datos(), lista.value);
   precio.setCustomValidity(Number.isNaN(leerPrecio(precio.value)) ? 'Escribe solo el importe, por ejemplo 59,99' : '');
 }
-$('#destinos').onchange = revisarPrecio;
+$('#destinos').onchange = $('#destinos-futuras').onchange = revisarPrecio;
 fArticulo.elements.precio.oninput = revisarPrecio;
 
 function mostrarFoto(url, hay = Boolean(url)) {
@@ -546,7 +579,7 @@ function mostrarFoto(url, hay = Boolean(url)) {
   if (url) img.src = url;
   img.hidden = !url;
   $('#quitar-foto').hidden = !hay;
-  $('#texto-foto').textContent = hay ? 'Cambiar foto' : 'Añadir foto';
+  $('#texto-foto').textContent = hay ? 'Cambiar foto' : 'Elegir foto';
 }
 
 async function elegirFoto(campo) {
@@ -567,16 +600,17 @@ function ponerFotoNueva(blob) {
   mostrarFoto(editando.vistaPrevia);
 }
 
-$('#elegir-foto').onchange = async (e) => {
+// La cámara y la galería son dos botones: con uno solo, Android enseña nada más que la galería.
+$('#hacer-foto').onchange = $('#elegir-foto').onchange = async (e) => {
   const blob = await elegirFoto(e.target);
   if (blob && dArticulo.open) ponerFotoNueva(blob);
 };
 
-$('#foto-futura').onchange = async (e) => {
+$('#camara-futura').onchange = $('#foto-futura').onchange = async (e) => {
   const blob = await elegirFoto(e.target);
   if (!blob) return;
   const campo = $('#anadir-futura').elements.texto;
-  abrirArticulo({ lista: FUTURAS, texto: campo.value });
+  abrirArticulo({ lista: futuraElegida().id, texto: campo.value });
   campo.value = '';
   ponerFotoNueva(blob);
 };
@@ -607,6 +641,7 @@ fArticulo.onsubmit = async (e) => {
   dArticulo.close();
   if (!original.id) {
     almacen.anadir(campos.lista, campos.texto, { nota: campos.nota, precio, foto });
+    if (campos.lista !== original.lista) avisar(`Añadido en ${sitio(campos.lista)}`);
     return;
   }
   // Solo lo que ha cambiado, para no pisar lo que otra persona haya tocado mientras tanto.
@@ -615,11 +650,13 @@ fArticulo.onsubmit = async (e) => {
   if (campos.lista) campos.hecho = false;
   const { id, ...respaldo } = original;
   almacen.editar(id, campos, respaldo);
-  if (campos.lista) {
-    const destino = campos.lista === FUTURAS ? 'Futuras' : almacen.datos().listas[campos.lista]?.nombre;
-    avisar(`Ahora está en ${destino}`);
-  }
+  if (campos.lista) avisar(`Ahora está en ${sitio(campos.lista)}`);
 };
+
+function sitio(id) {
+  const nombre = almacen.buscarLista(id)?.nombre;
+  return esFutura(almacen.datos(), id) ? `Futuras (${nombre})` : nombre;
+}
 
 $('#borrar-articulo').onclick = () => {
   dArticulo.close();
@@ -639,6 +676,7 @@ $('#color-lista').append(paleta('color', 'Sin color propio', (color) => {
 }));
 const { nombre: campoNombre, color: campoColor } = $('form', dLista).elements;
 let listaEditada;
+let deFuturas;
 let nombreAntes;
 
 function marcarColor(color = '') {
@@ -646,15 +684,18 @@ function marcarColor(color = '') {
   ponerColor(dLista, color);
 }
 
-function abrirLista(id = null) {
-  const lista = id && almacen.datos().listas[id];
+function abrirLista(id = null, futura = false) {
+  const lista = id && almacen.buscarLista(id);
   listaEditada = id;
+  deFuturas = futura;
   nombreAntes = lista?.nombre ?? '';
-  $('#t-lista').textContent = id ? 'Editar lista' : 'Nueva lista';
-  $('#borrar-lista').hidden = !id;
+  $('#t-lista').textContent = id ? 'Editar lista' : futura ? 'Nueva lista en Futuras' : 'Nueva lista';
+  // En Futuras siempre queda una: si es la única y está vacía, no hay nada que eliminar.
+  $('#borrar-lista').hidden = !id || (id === FUTURAS && almacen.futuras().length === 1 && !almacen.articulosDe(id).length);
   campoNombre.value = nombreAntes;
+  campoNombre.placeholder = futura ? 'Viajes, regalos, casa…' : 'Mercadona, farmacia, ferretería…';
   marcarColor(lista?.color);
-  $('#mas-sugerencias').replaceChildren(...(id ? [] : sugerencias()));
+  $('#mas-sugerencias').replaceChildren(...(id ? [] : sugerencias(futura)));
   abrir(dLista);
   if (!id) campoNombre.focus();
 }
@@ -664,25 +705,25 @@ $('form', dLista).onsubmit = (e) => {
   const nombre = campoNombre.value.trim();
   if (!nombre) return campoNombre.focus();
   dLista.close();
-  if (!listaEditada) crearLista(nombre, campoColor.value);
+  if (!listaEditada) crearLista(nombre, campoColor.value, deFuturas);
   else if (nombre !== nombreAntes) almacen.editarLista(listaEditada, { nombre });
 };
 
-function crearLista(nombre, color) {
-  const id = almacen.crearLista(nombre, color);
+function crearLista(nombre, color, futura) {
+  const id = almacen.crearLista(nombre, color, futura);
   entrar(id);
-  $('.anadir input', secciones.get(id)).focus();
+  (futura ? $('#anadir-futura').elements.texto : $('.anadir input', secciones.get(id))).focus();
   return id;
 }
 
-/** Botones para crear de un toque las tiendas habituales que aún no están. */
-function sugerencias() {
-  const hay = new Set(almacen.listas().map((l) => normal(l.nombre)));
-  return SUGERENCIAS.filter((nombre) => !hay.has(normal(nombre))).map((nombre) =>
+/** Botones para crear de un toque las listas habituales que aún no están. */
+function sugerencias(futura = false) {
+  const hay = new Set((futura ? almacen.futuras() : almacen.listas()).map((l) => normal(l.nombre)));
+  return (futura ? SUGERENCIAS_FUTURAS : SUGERENCIAS).filter((nombre) => !hay.has(normal(nombre))).map((nombre) =>
     el('button', { type: 'button', onclick: () => {
       const color = dLista.open ? campoColor.value : '';
       dLista.close();
-      const id = crearLista(nombre, color);
+      const id = crearLista(nombre, color, futura);
       avisar(`${nombre}: lista creada`, () => {
         almacen.borrarLista(id);
       });
@@ -691,8 +732,9 @@ function sugerencias() {
 
 $('#borrar-lista').onclick = () => {
   dLista.close();
-  const { nombre } = almacen.datos().listas[listaEditada];
   const id = listaEditada;
+  const nombre = almacen.buscarLista(id)?.nombre;
+  if (!nombre) return; // La acaba de borrar otra persona.
   const borrado = almacen.borrarLista(id);
   avisar(`${nombre}: lista eliminada`, () => {
     almacen.restaurar(borrado);
@@ -872,8 +914,10 @@ function pintarColores() {
     { id: 'general', nombre: 'Botones y números', color, poner: (nuevo) => ajustes.cambiar({ color: nuevo }) },
   ]);
   $('#colores-tiendas').hidden = listas.length === 0;
-  ponerFilas($('#colores-tiendas > div'), listas.map(({ id, nombre, color: propio = '' }) => (
-    { id, nombre, color: propio, ninguno: 'Sin color propio', poner: (nuevo) => almacen.editarLista(id, { color: nuevo }) })));
+  const deLista = ({ id, nombre, color: propio = '' }) => (
+    { id, nombre, color: propio, ninguno: 'Sin color propio', poner: (nuevo) => almacen.editarLista(id, { color: nuevo }) });
+  ponerFilas($('#colores-tiendas > div'), listas.map(deLista));
+  ponerFilas($('#colores-futuras > div'), almacen.futuras().map(deLista));
 }
 
 function ponerFilas(caja, filas) {
@@ -924,8 +968,11 @@ for (const boton of document.querySelectorAll('[data-vista]')) {
 }
 $('#vista-futuras .volver').onclick = () => ver(INICIO);
 $('#indice .nueva').onclick = () => abrirLista();
-$('#anadir-futura').onsubmit = (e) => anadirDesde(e, FUTURAS);
-pegarEn($('#anadir-futura').elements.texto, FUTURAS);
+$('#vista-futuras .editar-lista').append(lapiz());
+$('#vista-futuras .editar-lista').onclick = () => abrirLista(futuraElegida().id, true);
+$('#grupos > button').onclick = () => abrirLista(null, true);
+$('#anadir-futura').onsubmit = (e) => anadirDesde(e, futuraElegida().id);
+pegarEn($('#anadir-futura').elements.texto, () => futuraElegida().id);
 $('#estado').onclick = () => abrirCompartir();
 $('#compartir').onclick = () => abrirCompartir();
 $('#ajustes').onclick = abrirAjustes;

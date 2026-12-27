@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { FUTURAS, escribirArchivo, fusionar, iguales, leerArchivo, llegados, unirPorNombre, vacio } from '../js/fusion.js';
+import { FUTURAS, esFutura, escribirArchivo, fusionar, iguales, leerArchivo, llegados, unirPorNombre, vacio } from '../js/fusion.js';
 
 const base = {
   listas: { m: { nombre: 'Mercadona', creada: 1 }, f: { nombre: 'Farmacia', creada: 2 } },
@@ -164,4 +164,42 @@ test('el color de una lista se guarda y se junta con otros cambios', () => {
   assert.equal('color' in fusionar(verde, base, verde).listas.m, false, 'quitarlo también se propaga');
   const raro = con((d) => (d.listas.m.color = 7));
   assert.equal('color' in leerArchivo(escribirArchivo(raro, 1)).datos.listas.m, false);
+});
+
+const conViajes = con((d) => {
+  d.listas.v = { nombre: 'Viajes', futura: true, creada: 3 };
+  d.articulos.maleta = { lista: 'v', texto: 'Maleta', precio: 60, creado: 6 };
+});
+
+test('las listas de Futuras se guardan y se leen como las demás', () => {
+  const { datos } = leerArchivo(escribirArchivo(conViajes, 4));
+  assert.deepEqual(datos.listas.v, { nombre: 'Viajes', futura: true, creada: 3 });
+  assert.equal('futura' in datos.listas.m, false);
+  assert.ok(iguales(datos, conViajes));
+  assert.deepEqual([FUTURAS, 'v', 'm', 'otra'].map((id) => esFutura(datos, id)), [true, true, false, false]);
+});
+
+test('lo que llega a una lista de Futuras no se avisa como nuevo por comprar', () => {
+  assert.deepEqual(llegados(base, conViajes), []);
+  const aTienda = structuredClone(conViajes);
+  aTienda.articulos.maleta.lista = 'm';
+  assert.deepEqual(llegados(conViajes, aTienda), ['maleta']);
+});
+
+test('al unirse, una tienda y una lista de Futuras con el mismo nombre no se mezclan', () => {
+  const local = { ...vacio(), listas: { x: { nombre: 'viajes', creada: 1 }, y: { nombre: 'viajes', futura: true, creada: 2 } } };
+  local.articulos = { a: { lista: 'x', texto: 'Mapa', creado: 1 }, b: { lista: 'y', texto: 'Funda', creado: 2 } };
+  const { listas, articulos } = unirPorNombre(local, conViajes);
+  assert.deepEqual(Object.keys(listas), ['x']);
+  assert.equal(articulos.a.lista, 'x');
+  assert.equal(articulos.b.lista, 'v');
+});
+
+test('si borran una lista de Futuras mientras otro añade algo en ella, vuelve a Futuras y no como tienda', () => {
+  const borrada = structuredClone(conViajes);
+  delete borrada.listas.v;
+  delete borrada.articulos.maleta;
+  const conFunda = structuredClone(conViajes);
+  conFunda.articulos.funda = { lista: 'v', texto: 'Funda', creado: 9 };
+  assert.equal(fusionar(conViajes, borrada, conFunda).listas.v.futura, true);
 });

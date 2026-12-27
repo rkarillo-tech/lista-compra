@@ -49,17 +49,26 @@
     <section id="vista-futuras" aria-label="Futuras compras" hidden>
       <header class="encabezado">
         <button type="button" class="icono volver" aria-label="Volver a Inicio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 5.5L4.5 12l6.5 6.5"/></svg></button>
-        <h2><span class="etiqueta">Futuras</span></h2>
-        <p id="total" class="total" hidden><b></b><small></small></p>
+        <h2><span class="etiqueta"></span></h2>
+        <button type="button" class="icono editar-lista"></button>
       </header>
+      <nav id="grupos" class="opciones" aria-label="Listas de Futuras">
+        <ul></ul>
+        <button type="button">+ Nueva lista</button>
+      </nav>
+      <p id="total" class="total" hidden><b></b><small></small></p>
       <p id="sin-futuras" class="nada">Guarda aquí lo que quieras comprar más adelante, con foto si te ayuda.</p>
       <ul id="tarjetas" class="tarjetas"></ul>
       <form id="anadir-futura" class="anadir">
-        <label class="icono camara">
-          <input type="file" accept="image/*" id="foto-futura" aria-label="Añadir con foto">
+        <label class="icono camara tactil">
+          <input type="file" accept="image/*" capture="environment" id="camara-futura" aria-label="Añadir haciendo una foto">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5h3.2L9 5h6l1.8 2.5H20V19H4z"/><circle cx="12" cy="13" r="3.4"/></svg>
         </label>
-        <input name="texto" aria-label="Añadir a futuras compras" placeholder="Para más adelante…" autocomplete="off" enterkeyhint="done" maxlength="200">
+        <label class="icono camara">
+          <input type="file" accept="image/*" id="foto-futura" aria-label="Añadir eligiendo una foto">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 16.5l4.8-4.8 4.2 4.2 2.5-2.5 4.5 4.3"/><circle cx="15.2" cy="9.2" r="1.5"/></svg>
+        </label>
+        <input name="texto" placeholder="Para más adelante…" autocomplete="off" enterkeyhint="done" maxlength="200">
         <button aria-label="Añadir">+</button>
       </form>
     </section>
@@ -111,6 +120,7 @@
       <div class="foto">
         <img id="foto-articulo" alt="" hidden>
         <div class="acciones">
+          <label class="boton tactil"><input type="file" accept="image/*" capture="environment" id="hacer-foto">Hacer foto</label>
           <label class="boton"><input type="file" accept="image/*" id="elegir-foto"><span id="texto-foto"></span></label>
           <button type="button" id="quitar-foto" class="discreto">Quitar foto</button>
         </div>
@@ -125,8 +135,12 @@
         <textarea name="nota" rows="2" maxlength="1000" placeholder="Talla, tienda, enlace…"></textarea>
       </label>
       <fieldset>
-        <legend>Lista</legend>
+        <legend>Tienda</legend>
         <div id="destinos" class="opciones"></div>
+      </fieldset>
+      <fieldset>
+        <legend>Futuras, para más adelante</legend>
+        <div id="destinos-futuras" class="opciones"></div>
       </fieldset>
       <footer>
         <button type="button" id="borrar-articulo" class="discreto peligro">Eliminar</button>
@@ -142,7 +156,7 @@
         <button type="button" class="icono cerrar" aria-label="Cerrar">×</button>
       </header>
       <label class="campo">Nombre
-        <input name="nombre" required maxlength="40" autocomplete="off" placeholder="Mercadona, farmacia, ferretería…">
+        <input name="nombre" required maxlength="40" autocomplete="off">
       </label>
       <div id="mas-sugerencias" class="opciones"></div>
       <fieldset id="color-lista">
@@ -223,6 +237,10 @@
         <legend>Color de cada tienda</legend>
         <div></div>
       </fieldset>
+      <fieldset id="colores-futuras">
+        <legend>Color de cada lista de Futuras</legend>
+        <div></div>
+      </fieldset>
       <fieldset>
         <legend>Tamaño de letra</legend>
         <div class="opciones">
@@ -233,7 +251,7 @@
       </fieldset>
       <label class="interruptor">Pantalla encendida en las listas<input type="checkbox" role="switch" name="pantalla"></label>
     </form>
-    <p class="ayuda">El color de cada tienda lo veis todos. Lo demás solo cambia en este dispositivo.</p>
+    <p class="ayuda">El color de cada tienda y de cada lista de Futuras lo veis todos. Lo demás solo cambia en este dispositivo.</p>
     <details id="olvidar">
       <summary>Sugerencias al escribir</summary>
       <p class="ayuda">Lo que ya habéis comprado. Quita lo que no quieras que se sugiera; se quita para todos.</p>

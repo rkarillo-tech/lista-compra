@@ -8,8 +8,11 @@ Una lista por tienda, compartida, que funciona también sin cobertura. La misma 
   - El botón de las flechas permite **ordenarlos** arrastrando, según el recorrido de la tienda. El orden se recuerda para las siguientes compras.
   - Lo que llega de otro dispositivo se avisa y queda marcado como **Nuevo** hasta que sales de la lista.
   - Dentro de una lista la pantalla no se apaga, salvo que pasen 10 minutos sin tocarla.
-- **Futuras**: lo que quieres comprar más adelante, con foto, precio, nota o enlace, y el total arriba. Cuando toque, ábrelo y cámbialo a una tienda.
-- **Ajustes** (la rueda dentada): tema claro, sepia u oscuro, color de la cabecera, de los botones y de cada tienda, tamaño de letra y pantalla encendida. Cada dispositivo tiene los suyos, salvo el color de las tiendas, que lo ven todos. También permite quitar sugerencias, y eso se quita para todos.
+- **Futuras**: lo que quieres comprar más adelante, con foto, precio, nota o enlace, y el total de cada lista.
+  - Se reparte en las listas que quieras: Viajes, Regalos, Casa… **+ Nueva lista** las crea y el **lápiz** les cambia el nombre, el color o las elimina. De entrada hay una, «Varios», que también se puede cambiar.
+  - La **cámara** hace la foto en el momento; el botón de al lado la elige de la galería.
+  - Cuando toque comprarlo, ábrelo y cámbialo a una tienda.
+- **Ajustes** (la rueda dentada): tema claro, sepia u oscuro, color de la cabecera, de los botones, de cada tienda y de cada lista de Futuras, tamaño de letra y pantalla encendida. Cada dispositivo tiene los suyos, salvo el color de las tiendas y las listas, que lo ven todos. También permite quitar sugerencias, y eso se quita para todos.
 - **+ Nueva lista** crea una tienda con el nombre y el color que quieras. El **lápiz** cambia o elimina una lista o un artículo.
 
 ## Cómo funciona
@@ -24,6 +27,10 @@ No hay servidor ni base de datos: son archivos HTML que se ejecutan en tu móvil
 Cada móvil guarda su copia y envía los cambios al momento; los de los demás llegan en unos 15 segundos mientras la aplicación está abierta. Si dos personas cambian cosas a la vez, se juntan los cambios de ambas.
 
 Lo que se compra se recuerda en `lista.json`, en `habituales` (los últimos 500 artículos distintos, con su sitio en cada tienda), así que las sugerencias son las mismas en todos los dispositivos. Para que deje de sugerir algo, quítalo en **Ajustes → Sugerencias al escribir**.
+
+### Cuánto ocupan las fotos
+
+Antes de guardarse, cada foto se reduce a 1200 píxeles de lado, así que pasa de varios megas a unos cientos de KB como mucho. GitHub recomienda no pasar de 1 GB por repositorio: caben miles. Las que se quitan siguen contando, porque quedan en el historial.
 
 ## 1. Publicar la aplicación
 

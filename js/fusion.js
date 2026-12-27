@@ -1,6 +1,10 @@
 // Formato del archivo lista.json y fusión de cambios. Sin DOM ni red: se prueba con `npm test`.
 
+// Hay listas de tiendas y listas de Futuras, que llevan `futura: true`. Los artículos con
+// `lista: FUTURAS` son los de la lista de Futuras que hay siempre, aunque no esté en `listas`.
 export const FUTURAS = 'futuras';
+export const esFutura = (datos, id) => id === FUTURAS || datos.listas[id]?.futura === true;
+
 const ID_VALIDO = /^[\w-]{1,60}$/;
 
 export const vacio = () => ({ listas: {}, articulos: {}, habituales: {} });
@@ -28,7 +32,7 @@ export function leerArchivo(texto) {
   const datos = vacio();
   for (const [id, l] of Object.entries(crudo.listas)) {
     if (!idValido(id) || !esObjeto(l) || typeof l.nombre !== 'string') continue;
-    datos.listas[id] = limpiar({ ...l, creada: Number(l.creada) || 0, color: typeof l.color === 'string' ? l.color : '' });
+    datos.listas[id] = limpiar({ ...l, creada: Number(l.creada) || 0, color: typeof l.color === 'string' ? l.color : '', futura: l.futura === true, oculta: l.oculta === true });
   }
   for (const [id, a] of Object.entries(crudo.articulos)) {
     if (!idValido(id) || !esObjeto(a) || typeof a.texto !== 'string' || !idValido(a.lista)) continue;
@@ -130,14 +134,15 @@ export const iguales = (a, b) =>
 
 /**
  * Al unirse por primera vez a una lista compartida, «Mercadona» de este dispositivo
- * y «Mercadona» de la compartida pasan a ser la misma lista.
+ * y «Mercadona» de la compartida pasan a ser la misma lista. Una tienda y una de Futuras, no.
  */
 export function unirPorNombre(local, remoto) {
-  const porNombre = new Map(Object.entries(remoto.listas).map(([id, l]) => [normal(l.nombre), id]));
+  const clave = (l) => `${l.futura === true} ${normal(l.nombre)}`;
+  const porNombre = new Map(Object.entries(remoto.listas).map(([id, l]) => [clave(l), id]));
   const cambio = {};
   const listas = {};
   for (const [id, l] of Object.entries(local.listas)) {
-    const destino = remoto.listas[id] ? undefined : porNombre.get(normal(l.nombre));
+    const destino = remoto.listas[id] ? undefined : porNombre.get(clave(l));
     if (destino) cambio[id] = destino;
     else listas[id] = l;
   }
@@ -148,9 +153,9 @@ export function unirPorNombre(local, remoto) {
   return { listas, articulos: recolocar(local.articulos), habituales: recolocar(local.habituales) };
 }
 
-/** Lo que está por comprar en una lista y antes no lo estaba: añadido, movido o desmarcado. */
+/** Lo que está por comprar en una tienda y antes no lo estaba: añadido, movido o desmarcado. */
 export function llegados(antes, despues) {
-  const pendiente = (a) => Boolean(a) && !a.hecho && a.lista !== FUTURAS;
+  const pendiente = (a) => Boolean(a) && !a.hecho && !esFutura(despues, a.lista);
   return Object.keys(despues.articulos).filter((id) => {
     const viejo = antes.articulos[id];
     const nuevo = despues.articulos[id];
