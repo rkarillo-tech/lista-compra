@@ -1,11 +1,14 @@
 // Datos en este dispositivo. Todo se guarda aquí primero; la sincronización va detrás.
 
-import { FUTURAS, esTienda, fusionar, iguales, limpiar, llegados, mismoRegistro, normal, unirPorNombre, vacio } from './fusion.js';
-import { recordar, recuerdo, sitioDe } from './habituales.js';
+import { FUTURAS, esTienda, fusionar, iguales, limpiar, mismoRegistro, normal, novedades, unirPorNombre, vacio } from './fusion.js';
+import { nombreConocido, recordar, recuerdo, sitioDe } from './habituales.js';
+import { masDias, semanaDe } from './menu.js';
 import { colocar, porOrden } from './orden.js';
 import { enOrden } from './pasillos.js';
+import { juntarCantidades } from './texto.js';
 
 const CLAVE = 'compra:datos';
+const PLATOS = 500; // Los que se guardan: más de medio año. Al pasarse, se olvidan los más antiguos.
 
 // local: lo que se ve. base: lo último sincronizado. rev: null si nunca se ha sincronizado.
 // nuevos: ids de lo que ha llegado de otro dispositivo y aquí aún no se ha visto.
@@ -29,11 +32,11 @@ function guardar(cambios) {
   localStorage.setItem(CLAVE, JSON.stringify(estado));
 }
 
-function avisar(propio, ids = []) {
-  for (const f of oyentes) f({ propio, llegados: ids });
+function avisar(propio, deOtros = []) {
+  for (const f of oyentes) f({ propio, deOtros });
 }
 
-/** `f` recibe { propio, llegados }. propio: el cambio se ha hecho aquí y hay que enviarlo. */
+/** `f` recibe { propio, deOtros }. propio: el cambio se ha hecho aquí y hay que enviarlo. deOtros: como `novedades`. */
 export const alCambiar = (f) => oyentes.add(f);
 
 // Otra pestaña de este mismo navegador ha cambiado los datos.
@@ -90,7 +93,7 @@ function cambiarConVuelta(f) {
   cambiar(f);
   const despues = estado.local;
   return () => cambiar((d) => {
-    for (const mapa of ['listas', 'articulos']) {
+    for (const mapa of ['listas', 'articulos', 'menu']) {
       for (const id of new Set([...Object.keys(antes[mapa]), ...Object.keys(despues[mapa])])) {
         if (mismoRegistro(antes[mapa][id] ?? {}, despues[mapa][id] ?? {})) continue;
         if (antes[mapa][id]) d[mapa][id] = antes[mapa][id];
@@ -196,6 +199,57 @@ export function guardarModelo(nombre, lista) {
   });
 }
 
+// --- Menú ---
+
+export const platos = () =>
+  Object.entries(estado.local.menu)
+    .map(([id, p]) => ({ id, ...p }))
+    .sort((a, b) => (a.creado ?? 0) - (b.creado ?? 0) || (a.id < b.id ? -1 : 1));
+
+/** Sin `id`, es uno nuevo. `respaldo`: como estaba, por si alguien lo ha quitado mientras se editaba. */
+export function ponerPlato(id, campos, respaldo = {}) {
+  cambiar((d) => {
+    d.menu[id ?? nuevoId()] = limpiar({ creado: Date.now(), ...(d.menu[id] ?? respaldo), ...campos });
+    olvidarPlatos(d.menu);
+  });
+}
+
+function olvidarPlatos(menu) {
+  const deReciente = Object.keys(menu).sort((a, b) => (menu[a].dia < menu[b].dia ? 1 : -1));
+  for (const sobra of deReciente.slice(PLATOS)) delete menu[sobra];
+}
+
+/** Devuelve cómo deshacerlo. */
+export const quitarPlato = (id) => cambiarConVuelta((d) => delete d.menu[id]);
+
+/** Repite en la semana que empieza ese lunes lo de la anterior. Devuelve cómo deshacerlo. */
+export const repetirSemana = (lunes) => cambiarConVuelta((d) => {
+  const anterior = new Set(semanaDe(masDias(lunes, -7)));
+  platos().filter((p) => anterior.has(p.dia)).forEach(({ id, repasado, ...p }, i) => {
+    d.menu[nuevoId()] = { ...p, dia: masDias(p.dia, 7), creado: Date.now() + i };
+  });
+  olvidarPlatos(d.menu);
+});
+
+/**
+ * Añade ingredientes a una tienda, sumando la cantidad si ya estaban por comprar, y apunta que los de
+ * esos platos ya están repasados. Devuelve cómo deshacerlo.
+ */
+export const pasarALaCompra = (lista, ingredientes, idsPlatos) =>
+  cambiarConVuelta((d) => {
+    const hay = new Map(articulosDe(lista).map((a) => [normal(a.texto), a.id]));
+    ingredientes.forEach(({ texto, cantidad }, i) => {
+      const nombre = nombreConocido(d, lista, texto);
+      const id = hay.get(normal(nombre)) ?? nuevoId();
+      const antes = d.articulos[id];
+      if (!antes) d.articulos[id] = nuevo(d, lista, nombre, { cantidad }, Date.now() + i);
+      else d.articulos[id] = limpiar({ ...antes, hecho: false, cantidad: antes.hecho ? cantidad : juntarCantidades(antes.cantidad, cantidad) });
+    });
+    for (const id of idsPlatos) if (d.menu[id]) d.menu[id].repasado = d.menu[id].ingredientes;
+  });
+
+// --- Cambios en artículos ---
+
 /** `respaldo`: el artículo como estaba, por si alguien lo ha borrado mientras se editaba. */
 export function editar(id, campos, respaldo = {}) {
   estado.nuevos = estado.nuevos.filter((n) => n !== id); // Si se toca, es que se ha visto.
@@ -281,11 +335,12 @@ export function asentar(inicio, fusion, rev) {
   const local = fusionar(inicio, estado.local, fusion);
   const hayNovedades = !iguales(local, estado.local);
   // Al unirse por primera vez llega la lista entera: ahí no hay nada que resaltar.
-  const ids = estado.rev === null ? [] : llegados(estado.local, local);
+  const deOtros = estado.rev === null ? [] : novedades(estado.local, local);
+  const llegados = deOtros.filter((n) => n.nuevo && !n.plato).map((n) => n.id);
   const enTienda = (a) => a && !a.hecho && esTienda(local, a.lista);
-  const nuevos = [...new Set([...estado.nuevos, ...ids])].filter((id) => enTienda(local.articulos[id]));
+  const nuevos = [...new Set([...estado.nuevos, ...llegados])].filter((id) => enTienda(local.articulos[id]));
   guardar({ local, base: fusion, rev, nuevos });
-  if (hayNovedades) avisar(false, ids);
+  if (hayNovedades) avisar(false, deOtros);
 }
 
 export const guardarFotosPorBorrar = (fotosPorBorrar) => guardar({ fotosPorBorrar });

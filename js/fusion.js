@@ -8,8 +8,9 @@ export const esFutura = (datos, id) => id === FUTURAS || datos.listas[id]?.futur
 export const esTienda = (datos, id) => !esFutura(datos, id) && !datos.listas[id]?.modelo;
 
 const ID_VALIDO = /^[\w-]{1,60}$/;
+const DIA_VALIDO = /^\d{4}-\d{2}-\d{2}$/;
 
-export const vacio = () => ({ listas: {}, articulos: {}, habituales: {} });
+export const vacio = () => ({ listas: {}, articulos: {}, habituales: {}, menu: {} });
 
 export class ErrorArchivo extends Error {}
 
@@ -64,19 +65,41 @@ export function leerArchivo(texto) {
   } else {
     delete datos.habituales; // Lo ha escrito una versión anterior, que no los conoce: no es que se hayan borrado.
   }
-  return { datos, rev: Number(crudo.rev) || 0 };
+  if (esObjeto(crudo.menu)) {
+    for (const [id, p] of Object.entries(crudo.menu)) {
+      if (!idValido(id) || !esObjeto(p) || typeof p.texto !== 'string' || !DIA_VALIDO.test(p.dia)) continue;
+      datos.menu[id] = limpiar({
+        ...p,
+        creado: Number(p.creado) || 0,
+        ...Object.fromEntries(['momento', 'ingredientes', 'repasado', 'nota'].map((c) => [c, cadena(p[c])])),
+      });
+    }
+  }
+  return { datos, rev: Number(crudo.rev) || 0, menuDesde: esObjeto(crudo.menu) ? Number(crudo.menuDesde) || 0 : Infinity };
 }
 
-export function escribirArchivo(datos, rev) {
+/**
+ * Una versión anterior al menú lo quita del archivo cada vez que guarda. `menuDesde` es el `rev` en el
+ * que otra lo volvió a poner: si este dispositivo lo conocía de antes (`rev`), lo que falte no es que
+ * se haya borrado. Devuelve la base con la que hay que fusionar para que no se pierda.
+ */
+export function baseSinMenuPerdido(base, rev, { datos, menuDesde }) {
+  if (menuDesde <= rev) return base;
+  return { ...base, menu: Object.fromEntries(Object.entries(base.menu).filter(([id]) => datos.menu[id])) };
+}
+
+export function escribirArchivo(datos, rev, menuDesde = 0) {
   const ordenar = (mapa, campo) =>
     Object.fromEntries(Object.entries(mapa).sort(([, a], [, b]) => (a[campo] ?? 0) - (b[campo] ?? 0)));
   return (
     JSON.stringify(
       {
         rev,
+        ...(menuDesde && { menuDesde }),
         listas: ordenar(datos.listas, 'creada'),
         articulos: ordenar(datos.articulos, 'creado'),
         habituales: ordenar(datos.habituales, 'comprado'),
+        menu: Object.fromEntries(Object.entries(datos.menu).sort(([, a], [, b]) => (a.dia < b.dia ? -1 : a.dia > b.dia ? 1 : 0))),
       },
       null,
       2,
@@ -95,6 +118,7 @@ export function fusionar(base, local, remoto) {
   const listas = fusionarMapa(base.listas, local.listas, remoto.listas);
   const articulos = fusionarMapa(base.articulos, local.articulos, remoto.articulos);
   const habituales = fusionarMapa(base.habituales, local.habituales, remoto.habituales ?? base.habituales);
+  const menu = fusionarMapa(base.menu, local.menu, remoto.menu);
 
   // Un artículo nunca se queda sin lista: si la borraron mientras tanto, vuelve.
   for (const a of Object.values(articulos)) {
@@ -104,7 +128,7 @@ export function fusionar(base, local, remoto) {
       remoto.listas[a.lista] ??
       base.listas[a.lista] ?? { nombre: 'Sin nombre', creada: a.creado };
   }
-  return { listas, articulos, habituales };
+  return { listas, articulos, habituales, menu };
 }
 
 function fusionarMapa(base, local, remoto) {
@@ -140,7 +164,8 @@ function mismoMapa(a, b) {
 export const iguales = (a, b) =>
   mismoMapa(a.listas, b.listas) &&
   mismoMapa(a.articulos, b.articulos) &&
-  mismoMapa(a.habituales ?? {}, b.habituales ?? {});
+  mismoMapa(a.habituales ?? {}, b.habituales ?? {}) &&
+  mismoMapa(a.menu, b.menu);
 
 /**
  * Al unirse por primera vez a una lista compartida, «Mercadona» de este dispositivo
@@ -160,17 +185,29 @@ export function unirPorNombre(local, remoto) {
     Object.fromEntries(
       Object.entries(mapa).map(([id, r]) => [id, cambio[r.lista] ? { ...r, lista: cambio[r.lista] } : r]),
     );
-  return { listas, articulos: recolocar(local.articulos), habituales: recolocar(local.habituales) };
+  return { listas, articulos: recolocar(local.articulos), habituales: recolocar(local.habituales), menu: local.menu };
 }
 
-/** Lo que está por comprar en una tienda y antes no lo estaba: añadido, movido o desmarcado. */
-export function llegados(antes, despues) {
-  const pendiente = (a) => Boolean(a) && !a.hecho && esTienda(despues, a.lista);
-  return Object.keys(despues.articulos).filter((id) => {
+/**
+ * Lo que ha hecho otra persona y conviene que se vea: [{ id, nuevo, plato }].
+ * Es `nuevo` lo que hay que comprar y antes no: añadido, movido o desmarcado. Lo demás ha cambiado de
+ * nombre, cantidad o nota. Marcar algo como comprado o quitarlo no cuenta: al comprar a medias, sería continuo.
+ */
+export function novedades(antes, despues) {
+  const cambia = (viejo, nuevo, campos) => campos.some((c) => viejo[c] !== nuevo[c]);
+  const salida = [];
+  for (const [id, a] of Object.entries(despues.articulos)) {
     const viejo = antes.articulos[id];
-    const nuevo = despues.articulos[id];
-    return pendiente(nuevo) && !(pendiente(viejo) && viejo.lista === nuevo.lista);
-  });
+    if (a.hecho || despues.listas[a.lista]?.modelo) continue;
+    if (!viejo || viejo.hecho || viejo.lista !== a.lista) salida.push({ id, nuevo: true, plato: false });
+    else if (cambia(viejo, a, ['texto', 'cantidad', 'nota'])) salida.push({ id, nuevo: false, plato: false });
+  }
+  for (const [id, p] of Object.entries(despues.menu)) {
+    const viejo = antes.menu[id];
+    if (!viejo) salida.push({ id, nuevo: true, plato: true });
+    else if (cambia(viejo, p, ['texto', 'dia', 'momento', 'ingredientes', 'nota'])) salida.push({ id, nuevo: false, plato: true });
+  }
+  return salida;
 }
 
 export const fotosDe = (datos) =>

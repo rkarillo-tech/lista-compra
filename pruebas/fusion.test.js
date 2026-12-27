@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { FUTURAS, esFutura, escribirArchivo, fusionar, iguales, leerArchivo, llegados, unirPorNombre, vacio } from '../js/fusion.js';
+import { FUTURAS, baseSinMenuPerdido, esFutura, escribirArchivo, fusionar, iguales, leerArchivo, novedades, unirPorNombre, vacio } from '../js/fusion.js';
 
 const base = {
   listas: { m: { nombre: 'Mercadona', creada: 1 }, f: { nombre: 'Farmacia', creada: 2 } },
@@ -10,6 +10,7 @@ const base = {
     tiritas: { lista: 'f', texto: 'Tiritas', creado: 3 },
   },
   habituales: { cafe: { lista: 'm', texto: 'Café', comprado: 1 } },
+  menu: { sopa: { dia: '2026-12-28', momento: 'cena', texto: 'Sopa', ingredientes: 'Caldo\nFideos', creado: 4 } },
 };
 const con = (f) => {
   const copia = structuredClone(base);
@@ -81,11 +82,13 @@ test('al unirse, las listas con el mismo nombre pasan a ser la misma', () => {
     listas: { x: { nombre: ' mercadona', creada: 9 }, y: { nombre: 'Lidl', creada: 10 } },
     articulos: { sal: { lista: 'x', texto: 'Sal', creado: 9 } },
     habituales: { te: { lista: 'x', texto: 'Té', comprado: 9 } },
+    menu: { pisto: { dia: '2026-12-28', texto: 'Pisto', creado: 9 } },
   };
   const fusion = fusionar(vacio(), unirPorNombre(local, base), base);
   assert.deepEqual(Object.keys(fusion.listas).sort(), ['f', 'm', 'y']);
   assert.equal(fusion.articulos.sal.lista, 'm');
   assert.equal(fusion.habituales.te.lista, 'm');
+  assert.deepEqual(Object.keys(fusion.menu).sort(), ['pisto', 'sopa']);
 });
 
 test('el archivo se escribe y se lee sin perder nada', () => {
@@ -117,8 +120,8 @@ test('lo comprado por cada uno se junta', () => {
 });
 
 test('si guarda alguien con la versión anterior, no se pierde lo comprado', () => {
-  const { rev, listas, articulos } = JSON.parse(escribirArchivo(base, 7));
-  const remoto = leerArchivo(JSON.stringify({ rev, listas, articulos })).datos;
+  const { rev, listas, articulos, menu } = JSON.parse(escribirArchivo(base, 7));
+  const remoto = leerArchivo(JSON.stringify({ rev, listas, articulos, menu })).datos;
   const fusion = fusionar(base, base, remoto);
   assert.ok(iguales(fusion, base));
   assert.equal(iguales(fusion, remoto), false, 'hay que volver a guardarlo');
@@ -136,7 +139,9 @@ test('cambiar de sitio algo que otro ha quitado no lo devuelve', () => {
   assert.equal(fusionar(base, ordenado, sinPan).articulos.pan, undefined);
 });
 
-test('se sabe qué ha llegado de otros: lo añadido, lo movido y lo desmarcado', () => {
+const cuales = (antes, despues, nuevo) => novedades(antes, despues).filter((n) => n.nuevo === nuevo).map((n) => n.id).sort();
+
+test('se sabe qué ha hecho otra persona: lo añadido, lo movido y lo desmarcado es nuevo, y lo demás, cambiado', () => {
   const antes = con((d) => (d.articulos.pan.hecho = true));
   const despues = con((d) => {
     d.articulos.huevos = { lista: 'm', texto: 'Huevos', creado: 9 };
@@ -145,7 +150,26 @@ test('se sabe qué ha llegado de otros: lo añadido, lo movido y lo desmarcado',
     d.articulos.tiritas.lista = 'm';
     d.articulos.leche.texto = 'Leche entera';
   });
-  assert.deepEqual(llegados(antes, despues).sort(), ['huevos', 'pan', 'tiritas']);
+  assert.deepEqual(cuales(antes, despues, true), ['huevos', 'pan', 'silla', 'tiritas']);
+  assert.deepEqual(cuales(antes, despues, false), ['leche']);
+});
+
+test('no se avisa de lo que otro compra, quita, ordena o pone precio', () => {
+  const despues = con((d) => {
+    d.articulos.pan.hecho = true;
+    delete d.articulos.tiritas;
+    Object.assign(d.articulos.leche, { orden: 3, precio: 1, pasillo: 'bebidas' });
+    d.menu.sopa.repasado = 'Caldo';
+  });
+  assert.deepEqual(novedades(base, despues), []);
+});
+
+test('del menú se avisa de los platos nuevos y de los cambiados', () => {
+  const despues = con((d) => {
+    d.menu.pisto = { dia: '2026-12-29', texto: 'Pisto', creado: 9 };
+    d.menu.sopa.dia = '2026-12-30';
+  });
+  assert.deepEqual(novedades(base, despues), [{ id: 'sopa', nuevo: false, plato: true }, { id: 'pisto', nuevo: true, plato: true }]);
 });
 
 test('orden y precio se guardan, y si no son números se ignoran', () => {
@@ -179,11 +203,10 @@ test('las listas de Futuras se guardan y se leen como las demás', () => {
   assert.deepEqual([FUTURAS, 'v', 'm', 'otra'].map((id) => esFutura(datos, id)), [true, true, false, false]);
 });
 
-test('lo que llega a una lista de Futuras no se avisa como nuevo por comprar', () => {
-  assert.deepEqual(llegados(base, conViajes), []);
+test('pasar algo de Futuras a una tienda es algo nuevo en ella', () => {
   const aTienda = structuredClone(conViajes);
   aTienda.articulos.maleta.lista = 'm';
-  assert.deepEqual(llegados(conViajes, aTienda), ['maleta']);
+  assert.deepEqual(novedades(conViajes, aTienda), [{ id: 'maleta', nuevo: true, plato: false }]);
 });
 
 test('al unirse, una tienda y una lista de Futuras con el mismo nombre no se mezclan', () => {
@@ -223,7 +246,7 @@ test('una lista modelo no es una tienda: ni avisa ni se mezcla con otra del mism
     d.listas.k = { nombre: 'Mercadona', modelo: true, creada: 4 };
     d.articulos.sal = { lista: 'k', texto: 'Sal', creado: 5 };
   });
-  assert.deepEqual(llegados(base, conModelo), []);
+  assert.deepEqual(novedades(base, conModelo), []);
   const mia = { ...vacio(), listas: { x: { nombre: 'mercadona', creada: 1 } }, articulos: { a: { lista: 'x', texto: 'Sal', creado: 1 } } };
   assert.equal(unirPorNombre(mia, conModelo).articulos.a.lista, 'm');
 });
@@ -232,4 +255,67 @@ test('dos personas cambian la cantidad y el precio de lo mismo: valen los dos ca
   const uno = con((d) => (d.articulos.leche.cantidad = '6'));
   const otro = con((d) => (d.articulos.leche.precio = 0.95));
   assert.deepEqual(fusionar(base, uno, otro).articulos.leche, { lista: 'm', texto: 'Leche', creado: 1, cantidad: '6', precio: 0.95 });
+});
+
+// --- Menú ---
+
+test('cada uno pone un plato y los dos quedan', () => {
+  const local = con((d) => (d.menu.pisto = { dia: '2026-12-29', texto: 'Pisto', creado: 9 }));
+  const remoto = con((d) => (d.menu.sopa.texto = 'Sopa de ajo'));
+  const { menu } = fusionar(base, local, remoto);
+  assert.deepEqual([menu.pisto.texto, menu.sopa.texto], ['Pisto', 'Sopa de ajo']);
+  assert.equal(fusionar(base, base, con((d) => delete d.menu.sopa)).menu.sopa, undefined, 'quitarlo se propaga');
+});
+
+test('del menú se descarta lo que no se entiende', () => {
+  const raro = con((d) => {
+    d.menu.a = { dia: 'lunes', texto: 'A' };
+    d.menu.b = { dia: '2026-12-28' };
+    d.menu.c = { dia: '2026-12-28', texto: 'C', ingredientes: 7, momento: {} };
+  });
+  assert.deepEqual(leerArchivo(JSON.stringify(raro)).datos.menu, { sopa: base.menu.sopa, c: { dia: '2026-12-28', texto: 'C', creado: 0 } });
+});
+
+// Lo que hace sincro.js al leer: fusiona y, si el resultado no es lo que hay, lo guarda.
+const sincronizar = (aparato, archivo) => {
+  const leido = leerArchivo(archivo);
+  const datos = fusionar(baseSinMenuPerdido(aparato.base, aparato.rev, leido), aparato.datos, leido.datos);
+  const igual = iguales(datos, leido.datos);
+  const rev = igual ? leido.rev : leido.rev + 1;
+  Object.assign(aparato, { datos, base: datos, rev });
+  return igual ? archivo : escribirArchivo(datos, rev, Math.min(leido.menuDesde, rev));
+};
+const sinMenu = (archivo) => {
+  const { rev, listas, articulos, habituales } = JSON.parse(archivo);
+  return JSON.stringify({ rev: rev + 1, listas, articulos, habituales });
+};
+
+test('si guarda alguien con una versión sin menú, el menú vuelve', () => {
+  const ana = { datos: base, base, rev: 7 };
+  const archivo = sincronizar(ana, sinMenu(escribirArchivo(base, 7)));
+  assert.deepEqual(leerArchivo(archivo).datos.menu, base.menu);
+  assert.equal(JSON.parse(archivo).menuDesde, 9);
+});
+
+test('y tampoco se pierde si quien no lo tenía se actualiza y pone un plato antes de que vuelva', () => {
+  const ana = { datos: base, base, rev: 7 };
+  let archivo = sinMenu(escribirArchivo(base, 7));
+  const sinPlatos = { ...base, menu: {} };
+  const leo = { datos: { ...sinPlatos, menu: { pisto: { dia: '2026-12-29', texto: 'Pisto', creado: 9 } } }, base: sinPlatos, rev: 8 };
+  archivo = sincronizar(leo, archivo);
+  assert.deepEqual(Object.keys(leerArchivo(archivo).datos.menu), ['pisto']);
+  archivo = sincronizar(ana, archivo);
+  assert.deepEqual(Object.keys(leerArchivo(archivo).datos.menu), ['sopa', 'pisto']);
+  archivo = sincronizar(leo, archivo);
+  // A partir de ahí, quitar un plato vuelve a ser quitarlo.
+  delete (leo.datos = structuredClone(leo.datos)).menu.sopa;
+  archivo = sincronizar(leo, archivo);
+  archivo = sincronizar(ana, archivo);
+  assert.deepEqual(Object.keys(ana.datos.menu), ['pisto']);
+});
+
+test('un archivo sin menú no obliga a guardar si nadie tiene platos', () => {
+  const { base: b, ...aparato } = { datos: vacio(), base: vacio(), rev: 1 };
+  const archivo = '{"rev":1,"listas":{},"articulos":{},"habituales":{}}';
+  assert.equal(sincronizar({ ...aparato, base: b }, archivo), archivo);
 });

@@ -2,7 +2,7 @@
 
 import * as almacen from './almacen.js';
 import * as fotos from './fotos.js';
-import { ErrorArchivo, escribirArchivo, fotosDe, fusionar, iguales, leerArchivo, vacio } from './fusion.js';
+import { ErrorArchivo, baseSinMenuPerdido, escribirArchivo, fotosDe, fusionar, iguales, leerArchivo, vacio } from './fusion.js';
 import { ErrorGitHub, aBase64, cliente } from './github.js';
 
 const CLAVE = 'compra:conexion';
@@ -15,6 +15,7 @@ let conexion = JSON.parse(localStorage.getItem(CLAVE) ?? 'null');
 let estado = { tipo: conexion ? 'pendiente' : 'local' };
 let etag = null; // Solo tiene valor si lo que hay en GitHub es igual que `base`.
 let sha;
+let menuDesde = 0; // Como lo dice el archivo. Infinity: no tiene menú, lo ha escrito una versión que no lo conoce.
 let ultimaEscritura = 0;
 let enCurso = null;
 let repetir = false;
@@ -110,12 +111,15 @@ async function pasada(mia) {
           // No hay archivo (o lo han borrado a mano): se crea con lo que hay aquí.
           remoto = vacio();
           base = vacio();
+          menuDesde = 0;
         } else {
           const archivo = leerArchivo(leido.texto);
           // GitHub puede tardar unos segundos en servir lo que acabamos de escribir.
           if (archivo.rev < revRemota && Date.now() - ultimaEscritura < 60_000) return programar(3000);
           remoto = archivo.datos;
           revRemota = archivo.rev;
+          menuDesde = archivo.menuDesde;
+          base = baseSinMenuPerdido(base, rev ?? 0, archivo);
         }
       }
 
@@ -129,7 +133,8 @@ async function pasada(mia) {
       } else {
         revRemota += 1;
         etag = null;
-        const nueva = await gh.escribir(ARCHIVO, aBase64(escribirArchivo(fusion, revRemota)), sha, 'Actualiza la lista');
+        menuDesde = Math.min(menuDesde, revRemota);
+        const nueva = await gh.escribir(ARCHIVO, aBase64(escribirArchivo(fusion, revRemota, menuDesde)), sha, 'Actualiza la lista');
         if (!sigo()) return;
         if (!nueva) {
           // Otra persona ha guardado justo antes: se vuelve a leer y a fusionar.

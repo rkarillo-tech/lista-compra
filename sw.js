@@ -7,7 +7,7 @@
 const CACHE = 'compra-v2';
 const ARCHIVOS = [
   './', 'estilos.css', 'manifest.webmanifest',
-  'js/app.js', 'js/almacen.js', 'js/aspecto.js', 'js/fotos.js', 'js/fusion.js', 'js/github.js', 'js/habituales.js', 'js/orden.js',
+  'js/app.js', 'js/almacen.js', 'js/aspecto.js', 'js/fotos.js', 'js/fusion.js', 'js/github.js', 'js/habituales.js', 'js/menu.js', 'js/orden.js',
   'js/pantalla.js', 'js/pasillos.js', 'js/sincro.js', 'js/texto.js',
   'iconos/icono.svg', 'iconos/icono-180.png', 'iconos/icono-192.png', 'iconos/icono-512.png',
 ];

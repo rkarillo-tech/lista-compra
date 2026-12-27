@@ -2,8 +2,9 @@
 
 import * as almacen from './almacen.js';
 import * as fotos from './fotos.js';
-import { FUTURAS, esFutura, fotosDe, normal } from './fusion.js';
-import { nombreConocido, sugerir } from './habituales.js';
+import { FUTURAS, esFutura, esTienda, fotosDe, normal } from './fusion.js';
+import { enSingular, nombreConocido, sugerir } from './habituales.js';
+import { MOMENTOS, diaDe, fechasSemana, leerIngredientes, lunesDe, masDias, momentoDe, nombreDia, nombreSemana, porComprar, semanaDe, sugerirPlatos } from './menu.js';
 import { mantenerEncendida } from './pantalla.js';
 import { PASILLOS, adivinar, agrupar, enOrden } from './pasillos.js';
 import * as sincro from './sincro.js';
@@ -27,8 +28,8 @@ function el(etiqueta, props, ...hijos) {
 
 // --- Qué se está viendo ---
 
-// Hay una sola página principal, Inicio. En el móvil, desde ella se entra en una lista o en
-// Futuras; en pantalla ancha, Inicio ya muestra todas las listas abiertas.
+// Hay una sola página principal, Inicio. En el móvil, desde ella se entra en una lista, en Futuras
+// o en el Menú; en pantalla ancha, Inicio ya muestra todas las listas abiertas.
 //
 // El historial nunca pasa de Inicio → pantalla → ventana. Así, desde cualquier sitio, la flecha,
 // la casa y el «atrás» del móvil o del navegador llevan a Inicio en un solo paso.
@@ -56,7 +57,7 @@ function paleta(name, ninguno, poner) {
 
 const ancha = matchMedia('(min-width: 760px)');
 const { vista, lista } = history.state ?? INICIO; // Al recargar se sigue donde se estaba.
-const ui = { vista, lista, futura: sessionStorage.getItem('compra:futura') };
+const ui = { vista, lista, futura: sessionStorage.getItem('compra:futura'), semana: null }; // semana: su lunes; null es la de hoy.
 
 const enInicio = () => ui.vista === 'compra' && !ui.lista;
 
@@ -81,10 +82,11 @@ function irAInicio() {
 
 function mostrar({ vista, lista }) {
   if (ui.lista && ui.lista !== lista) almacen.darPorVisto(ui.lista); // Al salir de una lista ya se ha visto lo nuevo.
-  Object.assign(ui, { vista, lista, ordenando: null });
+  Object.assign(ui, { vista, lista, ordenando: null, semana: null });
   revisarPantalla();
   pintar();
   scrollTo(0, 0);
+  if (vista === 'menu') irAHoy();
 }
 
 const revisarPantalla = () => mantenerEncendida(Boolean(ui.lista) && ajustes.leer().pantalla);
@@ -155,6 +157,7 @@ function pintar() {
   }
   $('#vista-compra').hidden = ui.vista !== 'compra';
   $('#vista-futuras').hidden = ui.vista !== 'futuras';
+  $('#vista-menu').hidden = ui.vista !== 'menu';
   $('#bienvenida').hidden = listas.length > 0;
   $('#indice').hidden = listas.length === 0;
   $('#columnas').hidden = listas.length === 0;
@@ -163,6 +166,9 @@ function pintar() {
   pintarIndice(listas);
   pintarColumnas(listas);
   pintarFuturas();
+  pintarMenu();
+  pintarDeOtros();
+  if (dCompra.open) pintarCompra();
   if (dAjustes.open) pintarColores();
   if (dLista.open && listaEditada) {
     marcarColor(almacen.datos().listas[listaEditada]?.color);
@@ -534,27 +540,12 @@ function pegarEn(campo, cual) {
   campo.addEventListener('beforeinput', (e) => repartir(e, e.data));
 }
 
-/** Avisa de lo que ha llegado de otro dispositivo. Además se queda marcado como «Nuevo». */
-function avisarLlegados(ids) {
-  for (const id of ids) resaltar($(`[data-id="${id}"]`));
-  if (deshaciendo) return (porAvisar = [...porAvisar, ...ids]); // Un «Deshacer» no se quita de la vista.
-  const { articulos, listas } = almacen.datos();
-  const enListas = new Set(ids.map((id) => articulos[id].lista));
-  const [primera] = enListas;
-  const donde = enListas.size === 1 && primera !== ui.lista ? ` en ${listas[primera].nombre}` : '';
-  const texto = ids.length === 1 ? `Nuevo${donde}: ${articulos[ids[0]].texto}` : `${ids.length} artículos nuevos${donde}`;
-  avisar(texto, () => {
-    if (!almacen.datos().listas[primera]) return;
-    if (ui.lista !== primera) entrar(primera);
-    const nodo = $(`[data-id="${ids[0]}"]`);
-    nodo?.scrollIntoView({ block: 'center' });
-    for (const id of ids) resaltar($(`[data-id="${id}"]`));
-  }, 'Ver');
-}
-
 function resaltar(nodo) {
-  nodo?.classList.add('resaltada');
-  nodo?.addEventListener('animationend', () => nodo.classList.remove('resaltada'), { once: true });
+  if (!nodo) return;
+  nodo.classList.remove('resaltada');
+  void nodo.offsetWidth; // Si aún se estaba resaltando, empieza otra vez.
+  nodo.classList.add('resaltada');
+  nodo.onanimationend = () => nodo.classList.remove('resaltada');
 }
 
 function borrarConDeshacer(ids, texto) {
@@ -565,27 +556,20 @@ function borrarConDeshacer(ids, texto) {
 const aviso = $('#aviso');
 let relojAviso;
 let hayVersionNueva = false;
-let deshaciendo = false;
-let porAvisar = []; // Lo que ha llegado mientras se veía un «Deshacer».
 
-function avisar(texto, accion, nombre = 'Deshacer') {
-  deshaciendo = Boolean(accion) && nombre === 'Deshacer';
-  aviso.replaceChildren(texto, accion
-    ? el('button', { type: 'button', onclick: () => { quitarAviso(); accion(); } }, nombre)
+function avisar(texto, deshacer) {
+  aviso.replaceChildren(texto, deshacer
+    ? el('button', { type: 'button', onclick: () => { quitarAviso(); deshacer(); } }, 'Deshacer')
     : '');
   aviso.hidden = false;
   clearTimeout(relojAviso);
-  relojAviso = setTimeout(quitarAviso, accion ? 7000 : 3000);
+  relojAviso = setTimeout(quitarAviso, deshacer ? 7000 : 3000);
 }
 
 function quitarAviso() {
   clearTimeout(relojAviso);
   aviso.hidden = true;
-  deshaciendo = false;
-  const ids = porAvisar.filter((id) => almacen.esNuevo(id) && almacen.datos().articulos[id]);
-  porAvisar = [];
-  if (ids.length) avisarLlegados(ids);
-  else if (hayVersionNueva) avisarVersion();
+  if (hayVersionNueva) avisarVersion();
 }
 
 /** Se queda hasta que se pulsa. Si hay otro aviso puesto, espera su turno. */
@@ -599,6 +583,90 @@ function avisarVersion() {
       quitarAviso();
     } }, '×'));
   aviso.hidden = false;
+}
+
+// --- Lo que ha cambiado otra persona ---
+// Una ventana lo dice y se queda hasta que se cierra: en una lista larga, lo nuevo puede quedar donde
+// no se ve. No impide seguir usando la lista. Además, en las tiendas queda marcado como «Nuevo».
+
+const deOtros = $('#de-otros');
+const CABEN = 5;
+let porVer = []; // Como `novedades`, de fusion.js.
+
+function apuntarDeOtros(cambios) {
+  const datos = almacen.datos();
+  // Lo de las tiendas se dice siempre. Lo de Futuras y el Menú no corre prisa: solo si se están viendo.
+  const interesa = ({ id, plato }) => {
+    if (plato) return ui.vista === 'menu' && datos.menu[id].dia >= diaDe();
+    const { lista } = datos.articulos[id];
+    return esTienda(datos, lista) || (ui.vista === 'futuras' && lista === futuraElegida().id);
+  };
+  const ahora = cambios.filter(interesa);
+  if (!ahora.length) return;
+  const sigueNuevo = new Set(porVer.filter((n) => n.nuevo).map((n) => n.id)); // Si se añade y luego se cambia, aquí sigue siendo nuevo.
+  const ids = new Set(ahora.map((n) => n.id));
+  porVer = [...porVer.filter((n) => !ids.has(n.id)), ...ahora.map((n) => ({ ...n, nuevo: n.nuevo || sigueNuevo.has(n.id) }))];
+  firmas.delete(deOtros);
+  deOtros.hidden = true; // Al volver a enseñarse, se mueve: así se nota que hay algo más.
+}
+
+/** Lo que está por ver, junto por sitio y empezando por donde se está. Lo que entretanto se ha comprado o quitado ya no sale. */
+function gruposDeOtros() {
+  const { articulos, menu, listas } = almacen.datos();
+  porVer = porVer.filter(({ id, plato }) => (plato ? menu[id] : articulos[id] && !articulos[id].hecho));
+  const grupos = new Map();
+  for (const { id, nuevo, plato } of porVer) {
+    const donde = plato ? 'menu' : articulos[id].lista;
+    const clave = `${donde} ${nuevo}`;
+    if (!grupos.has(clave)) {
+      const sitio = plato ? (nuevo ? 'l menú' : ' el menú') : ` ${almacen.buscarLista(donde)?.nombre}`;
+      grupos.set(clave, { donde, nuevo, titulo: `Han ${nuevo ? 'añadido a' : 'cambiado en'}${sitio}`, color: listas[donde]?.color ?? '', cosas: [] });
+    }
+    const { texto, cantidad, nota, dia, momento } = plato ? menu[id] : articulos[id];
+    grupos.get(clave).cosas.push({ id, texto, cantidad, detalle: plato ? `${nombreDia(dia)}, ${MOMENTOS[momentoDe({ momento })].toLowerCase()}` : nota });
+  }
+  const puesto = (g) => (g.donde === ui.lista ? 0 : 2) + (g.nuevo ? 0 : 1);
+  return [...grupos.values()].sort((a, b) => puesto(a) - puesto(b));
+}
+
+function pintarDeOtros() {
+  const grupos = gruposDeOtros();
+  deOtros.hidden = grupos.length === 0;
+  ponerColor(deOtros, grupos[0]?.color);
+  const firma = JSON.stringify(grupos);
+  if (firmas.get(deOtros) === firma) return;
+  firmas.set(deOtros, firma);
+  deOtros.replaceChildren(
+    ...grupos.flatMap(({ titulo, cosas }) => [
+      el('h2', null, titulo),
+      el('ul', null,
+        ...cosas.slice(0, cosas.length > CABEN ? CABEN - 1 : CABEN).map(({ texto, cantidad, detalle }) => el('li', null,
+          el('span', null, texto, detalle && el('small', null, detalle.replace(/https?:\/\/\S+/g, 'enlace').slice(0, 80))), cantidad && el('b', null, verCantidad(cantidad)))),
+        cosas.length > CABEN && el('li', null, `y ${cosas.length - CABEN + 1} más`)),
+    ]),
+    el('footer', null,
+      el('button', { type: 'button', onclick: cerrarDeOtros }, 'Entendido'),
+      grupos.length > 0 && el('button', { type: 'button', className: 'ver', onclick: () => verDeOtros(grupos) }, 'Ver')));
+}
+
+function cerrarDeOtros() {
+  porVer = [];
+  pintarDeOtros();
+}
+
+/** Lleva hasta el primero y los resalta. Lo de otras tiendas ya se ha leído, y en Inicio sigue diciendo que hay algo nuevo. */
+function verDeOtros([{ donde }]) {
+  const cosas = porVer.filter(({ id, plato }) => (donde === 'menu' ? plato : almacen.datos().articulos[id]?.lista === donde));
+  cerrarDeOtros();
+  if (donde === 'menu') {
+    ui.semana = lunesDe(almacen.datos().menu[cosas[0].id].dia);
+    pintar();
+  } else if (!esFutura(almacen.datos(), donde) && ui.lista !== donde) entrar(donde);
+  // Si hay algo añadido, va hasta ello antes que hasta lo cambiado.
+  const nodos = cosas.map(({ id, nuevo }) => ({ nuevo, nodo: $(`[data-id="${id}"]`) })).filter(({ nodo }) => nodo);
+  const puesto = ({ nuevo, nodo }) => nodo.getBoundingClientRect().top + (nuevo ? 0 : 1e6);
+  nodos.sort((a, b) => puesto(a) - puesto(b))[0]?.nodo.scrollIntoView({ block: 'center' });
+  for (const { nodo } of nodos) resaltar(nodo);
 }
 
 // --- Ventana de artículo ---
@@ -903,6 +971,228 @@ fModelo.onsubmit = (e) => {
   avisar(`${nombre}: modelo guardado`, almacen.guardarModelo(nombre, listaDeModelos));
 };
 
+// --- Menú ---
+
+const FIJOS = ['comida', 'cena']; // Las que se ofrecen siempre; las demás solo salen si tienen algo.
+
+function pintarMenu() {
+  const hoy = diaDe();
+  const lunes = ui.semana ?? lunesDe(hoy);
+  const platos = almacen.platos();
+  const deLaSemana = (l) => platos.filter((p) => lunesDe(p.dia) === l);
+  $('.semana b').textContent = nombreSemana(lunes, hoy);
+  $('.semana small').textContent = fechasSemana(lunes);
+  $('#sin-menu').hidden = platos.length > 0;
+  $('#repetir-semana').hidden = deLaSemana(lunes).length > 0 || deLaSemana(masDias(lunes, -7)).length === 0 || masDias(lunes, 6) < hoy;
+  const dias = semanaDe(lunes).map((dia) => ({ dia, esHoy: dia === hoy, pasado: dia < hoy, platos: platos.filter((p) => p.dia === dia) }));
+  rellenar($('#dias'), dias.filter((d) => !d.pasado || d.platos.length), diaDelMenu); // De los días pasados, solo los que tienen algo.
+  $('#semana-vacia').hidden = $('#dias').childElementCount > 0;
+
+  const conIngredientes = platosPorComprar();
+  const cuantos = porComprar(conIngredientes).faltan.length;
+  $('.pie').hidden = conIngredientes.length === 0;
+  $('#pasar').className = `ancho ${cuantos ? 'principal' : 'boton'}`;
+  $('#pasar').textContent = !cuantos ? 'Ingredientes ya repasados' : `Pasar ${cuantos === 1 ? '1 ingrediente' : `${cuantos} ingredientes`} a la compra`;
+}
+
+function diaDelMenu({ dia, esHoy, pasado, platos }) {
+  const nombre = nombreDia(dia);
+  const hueco = (momento) => {
+    const suyos = platos.filter((p) => momentoDe(p) === momento);
+    if (!suyos.length && (pasado || !FIJOS.includes(momento))) return null;
+    return el('div', { className: 'momento' }, el('h4', null, MOMENTOS[momento]),
+      el('div', null, ...suyos.map(plato), !suyos.length && el('button', { type: 'button', className: 'discreto', 'aria-label': `Añadir ${momento} del ${nombre}`,
+        onclick: () => abrirPlato({ dia, momento }) }, 'Añadir')));
+  };
+  const li = el('li', { className: `dia${esHoy ? ' hoy' : ''}${pasado ? ' pasado' : ''}` },
+    el('div', { className: 'cabecera' }, el('h3', null, nombre, esHoy && el('small', null, 'Hoy')),
+      el('button', { type: 'button', className: 'icono', 'aria-label': `Añadir otro plato al ${nombre}`,
+        onclick: () => abrirPlato({ dia, momento: FIJOS.find((m) => !platos.some((p) => momentoDe(p) === m)) ?? 'comida' }) }, '+')),
+    ...Object.keys(MOMENTOS).map(hueco));
+  li.dataset.id = dia;
+  return li;
+}
+
+function plato(p) {
+  const ingredientes = leerIngredientes(p.ingredientes).map((i) => i.texto).join(', ');
+  const nodo = el('div', { className: 'plato' },
+    el('button', { type: 'button', onclick: () => abrirPlato(p) }, p.texto, ingredientes && el('small', null, ingredientes)),
+    p.nota && el('p', null, ...conEnlaces(p.nota)));
+  nodo.dataset.id = p.id;
+  return nodo;
+}
+
+function irAHoy() {
+  const hoy = $('.dia.hoy');
+  if (hoy && hoy.getBoundingClientRect().bottom > innerHeight - 90) hoy.scrollIntoView();
+}
+
+function cambiarSemana(semanas) {
+  ui.semana = masDias(ui.semana ?? lunesDe(diaDe()), 7 * semanas);
+  pintar();
+  scrollTo(0, 0);
+}
+
+$('#semana-antes').onclick = () => cambiarSemana(-1);
+$('#semana-despues').onclick = () => cambiarSemana(1);
+$('#repetir-semana').onclick = () => {
+  const lunes = ui.semana ?? lunesDe(diaDe());
+  avisar('Semana repetida', almacen.repetirSemana(lunes));
+};
+
+const dPlato = $('#d-plato');
+const fPlato = $('form', dPlato);
+let platoEditado;
+let puestoSolo = ''; // Los ingredientes que ha puesto la aplicación, por si se elige otro plato.
+
+$('#momentos').append(...Object.entries(MOMENTOS).map(([value, nombre]) =>
+  el('label', null, el('input', { type: 'radio', name: 'momento', value }), nombre)));
+
+function abrirPlato(original) {
+  platoEditado = original;
+  puestoSolo = '';
+  $('#t-plato').textContent = original.id ? 'Editar plato' : 'Añadir al menú';
+  $('#quitar-plato').hidden = !original.id;
+  for (const campo of ['texto', 'ingredientes', 'nota', 'dia']) fPlato.elements[campo].value = original[campo] ?? '';
+  fPlato.elements.momento.value = momentoDe(original);
+  pintarPlatosConocidos(!original.id);
+  abrir(dPlato);
+  if (!original.id) fPlato.elements.texto.focus();
+}
+
+/** Los de otras veces, para no volver a escribirlos: se elige uno y vienen también sus ingredientes. */
+function pintarPlatosConocidos(si = true) {
+  const { texto } = fPlato.elements;
+  const conocidos = si ? sugerirPlatos(almacen.datos().menu, texto.value) : [];
+  $('#platos-conocidos').replaceChildren(...conocidos.map((p) =>
+    el('button', { type: 'button', onclick: () => {
+      texto.value = p.texto;
+      ponerConocido(p);
+      pintarPlatosConocidos(false);
+    } }, p.texto)));
+}
+
+function ponerConocido({ ingredientes = '', nota = '' }) {
+  const campos = fPlato.elements;
+  if (campos.ingredientes.value !== puestoSolo) return; // Lo que ha escrito la persona no se toca.
+  campos.ingredientes.value = puestoSolo = ingredientes;
+  if (!campos.nota.value) campos.nota.value = nota;
+}
+
+fPlato.elements.texto.oninput = () => pintarPlatosConocidos();
+fPlato.elements.texto.onchange = ({ target }) => {
+  const mismo = sugerirPlatos(almacen.datos().menu, target.value, Infinity).find((p) => normal(p.texto) === normal(target.value));
+  if (mismo && !platoEditado.id) ponerConocido(mismo);
+};
+
+fPlato.onsubmit = (e) => {
+  e.preventDefault();
+  const { texto, ingredientes, nota, momento, dia } = fPlato.elements;
+  if (!texto.value.trim()) return texto.focus();
+  const { id, ...original } = platoEditado;
+  const campos = {
+    texto: texto.value.trim(),
+    ingredientes: ingredientes.value.trim() || undefined,
+    nota: nota.value.trim() || undefined,
+    momento: momento.value,
+    dia: dia.value,
+  };
+  dPlato.close();
+  // Solo lo que ha cambiado, para no pisar lo que otra persona haya tocado mientras tanto.
+  if (id) for (const clave of Object.keys(campos)) if (campos[clave] === original[clave]) delete campos[clave];
+  if (!Object.keys(campos).length) return;
+  if (campos.dia) ui.semana = lunesDe(campos.dia); // Que se vea dónde ha quedado.
+  almacen.ponerPlato(id, campos, original);
+};
+
+$('#quitar-plato').onclick = () => {
+  dPlato.close();
+  avisar(`${platoEditado.texto}: eliminado`, almacen.quitarPlato(platoEditado.id));
+};
+
+// --- Del menú a la compra ---
+
+const dCompra = $('#d-compra');
+const fCompra = $('form', dCompra);
+const PRIMERA = 'Supermercado'; // La tienda que se crea si aún no hay ninguna.
+let destino = localStorage.getItem('compra:destino'); // La última tienda elegida.
+const marcados = new Map(); // Lo que la persona ha marcado o desmarcado: clave -> sí o no.
+
+/** Los platos con ingredientes de la semana que se ve, sin contar los días pasados. */
+function platosPorComprar() {
+  const hoy = diaDe();
+  const lunes = ui.semana ?? lunesDe(hoy);
+  return almacen.platos().filter((p) => p.ingredientes && p.dia >= hoy && lunesDe(p.dia) === lunes);
+}
+
+function abrirCompra() {
+  marcados.clear();
+  pintarCompra();
+  abrir(dCompra);
+}
+
+/** Lo que se ve en la ventana, y si va marcado: de entrada, lo que no está ya en ninguna tienda. */
+function ingredientesPorPasar() {
+  const { faltan, repasados } = porComprar(platosPorComprar());
+  const tiendas = almacen.listas();
+  const pendientes = tiendas.flatMap((l) => almacen.articulosDe(l.id).filter((a) => !a.hecho).map((a) => ({ ...a, tienda: l.nombre })));
+  const mirar = (grupo, repasado) => grupo.map((i) => {
+    const ya = pendientes.find((a) => enSingular(a.texto) === i.clave);
+    const id = `${repasado} ${i.clave}`;
+    return { ...i, id, ya: ya && `Ya está en ${ya.tienda}${ya.cantidad ? `: ${verCantidad(ya.cantidad)}` : ''}`, marcado: marcados.get(id) ?? (!ya && !repasado) };
+  });
+  return { faltan: mirar(faltan, false), repasados: mirar(repasados, true) };
+}
+
+function pintarCompra() {
+  const tiendas = almacen.listas();
+  const tienda = tiendas.find((l) => l.id === destino) ?? tiendas[0] ?? { id: '', nombre: PRIMERA };
+  rellenar($('#destinos-compra'), tiendas.length ? tiendas : [tienda], (l) => el('label', l.color && { 'data-color': l.color },
+    el('input', { type: 'radio', name: 'tienda', value: l.id, onchange: () => {
+      destino = l.id;
+      pintarCompra();
+    } }), l.nombre));
+  fCompra.elements.tienda.value = tienda.id;
+
+  const { faltan, repasados } = ingredientesPorPasar();
+  const sinMarca = (grupo) => grupo.map(({ marcado, ...i }) => i); // Marcar no vuelve a pintar la lista.
+  rellenar($('#faltan'), sinMarca(faltan), ingrediente);
+  rellenar($('#ya-repasados ul'), sinMarca(repasados), ingrediente);
+  const todos = [...faltan, ...repasados];
+  for (const casilla of dCompra.querySelectorAll('.elegir input')) casilla.checked = todos.find((i) => i.id === casilla.value).marcado;
+  $('#ya-repasados').hidden = repasados.length === 0;
+  $('.ayuda', dCompra).hidden = faltan.length === 0;
+  const cuantos = todos.filter((i) => i.marcado).length;
+  const boton = $('.principal', fCompra);
+  boton.textContent = cuantos ? `Añadir ${cuantos} a ${tienda.nombre}` : faltan.length ? 'Ya lo tengo todo' : 'Añadir';
+  boton.disabled = !cuantos && !faltan.length;
+}
+
+function ingrediente({ id, texto, cantidad, platos, ya }) {
+  return el('li', null, el('label', null,
+    el('input', { type: 'checkbox', value: id, onchange: ({ target }) => {
+      marcados.set(id, target.checked);
+      pintarCompra();
+    } }),
+    el('span', null, texto, el('small', null, ya ?? platos.join(', '))),
+    cantidad && el('b', null, verCantidad(cantidad))));
+}
+
+fCompra.onsubmit = (e) => {
+  e.preventDefault();
+  const { faltan, repasados } = ingredientesPorPasar();
+  const elegidos = [...faltan, ...repasados].filter((i) => i.marcado);
+  const platos = platosPorComprar().map((p) => p.id);
+  const tienda = fCompra.elements.tienda.value || (elegidos.length ? almacen.crearLista(PRIMERA) : '');
+  dCompra.close();
+  localStorage.setItem('compra:destino', (destino = tienda));
+  const deshacer = almacen.pasarALaCompra(tienda, elegidos, platos);
+  const cuantos = elegidos.length === 1 ? '1 artículo añadido' : `${elegidos.length} artículos añadidos`;
+  avisar(elegidos.length ? `${cuantos} a ${almacen.buscarLista(tienda).nombre}` : 'Ingredientes repasados', deshacer);
+};
+
+$('#pasar').onclick = abrirCompra;
+
 // --- Compartir ---
 
 const dCompartir = $('#d-compartir');
@@ -914,7 +1204,7 @@ function pintarEstado() {
   // Si todo va bien, no se dice nada.
   boton.hidden = !['error', 'sin-conexion'].includes(tipo);
   $('#compartir').hidden = !boton.hidden; // Los dos abren la misma ventana.
-  boton.textContent = tipo === 'error' ? 'No se comparte' : 'Sin conexión';
+  $('span', boton).textContent = tipo === 'error' ? 'No se comparte' : 'Sin conexión';
   boton.classList.toggle('error', tipo === 'error');
 
   $('#error-sincro').hidden = tipo !== 'error';
@@ -1137,9 +1427,13 @@ function pintarOlvidar() {
 // --- Arranque ---
 
 for (const boton of document.querySelectorAll('[data-vista]')) {
-  boton.onclick = () => ver(boton.dataset.vista === 'compra' ? INICIO : { vista: 'futuras', lista: null });
+  const { vista } = boton.dataset;
+  boton.onclick = () => {
+    if (vista === 'menu' && ui.vista === 'menu') return mostrar(ui); // Vuelve a la semana de hoy.
+    ver(vista === 'compra' ? INICIO : { vista, lista: null });
+  };
 }
-$('#vista-futuras .volver').onclick = () => ver(INICIO);
+$('#vista-futuras .volver').onclick = $('#vista-menu .volver').onclick = () => ver(INICIO);
 $('#indice .nueva').onclick = () => abrirLista();
 $('#vista-futuras .editar-lista').append(lapiz());
 $('#vista-futuras .editar-lista').onclick = () => abrirLista(futuraElegida().id, true);
@@ -1159,24 +1453,27 @@ $('#sugerencias').append(
 for (const dialogo of document.querySelectorAll('dialog')) {
   $('.cerrar', dialogo).onclick = () => dialogo.close();
   dialogo.addEventListener('close', alCerrar);
-  // Tocar fuera cierra, salvo al editar un artículo, donde se perdería lo escrito.
-  if (dialogo === dArticulo) continue;
-  dialogo.addEventListener('pointerdown', (e) => {
+  // Tocar fuera cierra, salvo al editar un artículo o un plato, donde se perdería lo escrito.
+  if (dialogo === dArticulo || dialogo === dPlato) continue;
+  const fuera = (e) => {
     const r = dialogo.getBoundingClientRect();
-    const dentro = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-    if (e.target === dialogo && !dentro) dialogo.close();
-  });
+    return e.target === dialogo && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom);
+  };
+  // Hay que empezar y acabar fuera: así no se cierra al seleccionar texto, ni se pulsa lo que hay detrás.
+  let empezo = false;
+  dialogo.addEventListener('pointerdown', (e) => (empezo = fuera(e)));
+  dialogo.addEventListener('click', (e) => empezo && fuera(e) && dialogo.close());
 }
 
-almacen.alCambiar(({ llegados }) => {
+almacen.alCambiar(({ deOtros: cambios }) => {
+  apuntarDeOtros(cambios);
   pintar();
-  if (llegados.length) avisarLlegados(llegados);
+  for (const { id } of cambios) resaltar($(`[data-id="${id}"]`));
 });
-// En pantalla ancha están todas a la vista: se dan por vistas al dejar la aplicación.
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden || !ancha.matches) return;
-  almacen.darPorVisto();
-  pintar();
+  // En pantalla ancha están todas a la vista: se dan por vistas al dejar la aplicación.
+  if (document.hidden && ancha.matches) almacen.darPorVisto();
+  pintar(); // Al volver puede ser ya otro día.
 });
 sincro.iniciar(pintarEstado);
 $('#sin-arrancar').remove();

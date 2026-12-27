@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { euros, importe, leerCantidad, leerCompartido, leerPrecio, lineas, precioDe, separar, sumar, sumarCantidad, verCantidad } from '../js/texto.js';
+import { euros, importe, juntarCantidades, leerCantidad, leerCompartido, leerPrecio, lineas, precioDe, separar, sumar, sumarCantidad, verCantidad } from '../js/texto.js';
 
 test('cada línea es un artículo, sin viñetas ni números de orden', () => {
   assert.deepEqual(lineas('Leche\r\n\r\n - Pan\n• Huevos\n* Sal\n1. Arroz\n2) Café\n- [ ] Té\n[x] Miel\n✅Atún\n*Vino*\n-----\n'), [
@@ -80,4 +80,14 @@ test('de lo compartido se queda con el producto y su enlace', () => {
   assert.deepEqual(leerCompartido({ texto: 'Comprar pan' }), { texto: 'Comprar pan', nota: '' });
   assert.deepEqual(leerCompartido({}), { texto: '', nota: '' });
   assert.deepEqual(leerCompartido({ texto: 'javascript:alert(1)' }).nota, '');
+});
+
+test('las cantidades de lo mismo se suman', () => {
+  const casos = [['2', '3', '5'], ['500 g', '1 kg', '1,5 kg'], ['200 g', '300 g', '500 g'], ['1 lata', '2 latas', '3 latas'], ['½ kg', '½ kg', '1 kg'],
+    ['50 cl', '1 l', '1,5 l'], ['', '2', '2'], ['2 kg', '', '2 kg'], ['', '', ''], ['2', '500 g', '2 y 500 g'], ['un poco', 'un poco', 'un poco']];
+  for (const [a, b, suma] of casos) assert.equal(juntarCantidades(a, b), suma, `${a} + ${b}`);
+});
+
+test('una cantidad que no se puede sumar no multiplica el precio', () => {
+  assert.equal(importe({ precio: 2, cantidad: '500 g y 2' }), 2);
 });

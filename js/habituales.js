@@ -53,11 +53,13 @@ export function sugerir(datos, lista, escrito, cuantos = 4) {
   return [...nombres.values()].slice(0, cuantos);
 }
 
-const sinTildes = (texto) => normal(texto).normalize('NFD').replace(/\p{M}/gu, '');
+export const sinTildes = (texto) => normal(texto).normalize('NFD').replace(/\p{M}/gu, '');
+
+/** Lo mismo para «Zanahoria» que para «zanahorias». */
+export const enSingular = (texto) => normal(texto).split(' ').map(raiz).join(' ');
 
 /** «2 leches» es la «Leche» de siempre: el nombre que ya tiene en esa lista, si solo cambia el plural. */
 export function nombreConocido(datos, lista, texto) {
-  const singular = (t) => normal(t).split(' ').map(raiz).join(' ');
-  const iguales = [...Object.values(datos.articulos), ...Object.values(datos.habituales)].filter((a) => a.lista === lista && singular(a.texto) === singular(texto));
+  const iguales = [...Object.values(datos.articulos), ...Object.values(datos.habituales)].filter((a) => a.lista === lista && enSingular(a.texto) === enSingular(texto));
   return (iguales.find((a) => normal(a.texto) === normal(texto)) ?? iguales[0])?.texto ?? texto;
 }

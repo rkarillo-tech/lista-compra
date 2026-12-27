@@ -64,8 +64,11 @@ function medir(cantidad = '') {
   return { valor: numero === '½' ? 0.5 : Number(numero.replace(',', '.')), unidad: corta ?? unidad };
 }
 
+/** «latas» es «lata». */
+const enUno = (unidad) => unidad.replace(/^unidades$/i, 'unidad').replace(/s$/i, '');
+
 function escribir(valor, unidad) {
-  const uno = unidad.replace(/^unidades$/i, 'unidad').replace(/s$/i, '');
+  const uno = enUno(unidad);
   const varios = uno === 'unidad' ? 'unidades' : `${uno}s`;
   const numero = valor === 0.5 ? '½' : String(Math.round(valor * 1000) / 1000).replace('.', ',');
   return `${numero} ${ENVASE.test(uno) ? (valor > 1 ? varios : uno) : unidad}`.trim();
@@ -88,21 +91,40 @@ export function sumarCantidad(cantidad, sentido) {
   return medida.unidad ? cantidad : '';
 }
 
+const MAYORES = { g: ['kg', 1000], ml: ['l', 1000], cl: ['l', 100] };
+
+/** Suma dos cantidades de lo mismo: «500 g» y «1 kg» son «1,5 kg». Las que no se pueden sumar van las dos. */
+export function juntarCantidades(una = '', otra = '') {
+  if (!una || !otra) return una || otra;
+  const medidas = [medir(una), medir(otra)];
+  const enMayor = medidas.map((m) => {
+    const [unidad, cuantas] = MAYORES[m?.unidad] ?? [];
+    return unidad ? { valor: m.valor / cuantas, unidad } : m;
+  });
+  for (const [a, b] of [medidas, enMayor]) {
+    if (a && b && enUno(a.unidad) === enUno(b.unidad)) return escribir(a.valor + b.valor, a.unidad);
+  }
+  return una === otra ? una : `${una} y ${otra}`;
+}
+
 /** Para enseñarla: «×2», «1,5 kg». */
 export const verCantidad = (cantidad) => (/^\d+$/.test(cantidad) ? `×${cantidad}` : cantidad);
+
+// «500 g», y también «500 g y 2».
+const esPeso = (unidad) => ['g', 'ml', 'cl'].includes(unidad.split(' ')[0]);
 
 /** De qué es el precio que se apunta. Con gramos o mililitros, el de todo; así viene en el envase. */
 export function precioDe(cantidad) {
   const { valor = 1, unidad = '' } = medir(cantidad) ?? {};
   if (unidad === 'kg') return 'Precio por kilo (€)';
   if (unidad === 'l') return 'Precio por litro (€)';
-  return valor === 1 || ['g', 'ml', 'cl'].includes(unidad) ? 'Precio (€)' : 'Precio de cada uno (€)';
+  return valor === 1 || esPeso(unidad) ? 'Precio (€)' : 'Precio de cada uno (€)';
 }
 
 /** Lo que cuesta un artículo, contando su cantidad. */
 export function importe({ precio, cantidad }) {
   const { valor = 1, unidad = '' } = medir(cantidad) ?? {};
-  return Math.round(precio * 100 * (['g', 'ml', 'cl'].includes(unidad) ? 1 : valor || 1)) / 100;
+  return Math.round(precio * 100 * (esPeso(unidad) ? 1 : valor || 1)) / 100;
 }
 
 // --- Lo que se manda desde otra aplicación con «Compartir» ---
