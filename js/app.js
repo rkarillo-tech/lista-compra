@@ -685,6 +685,7 @@ let editando; // { original, fotoNueva, sinFoto, vistaPrevia }
 
 function abrirArticulo(original) {
   editando = { original };
+  $('.principal', fArticulo).disabled = false;
   const nuevo = !original.id;
   $('#t-articulo').textContent = nuevo ? 'Añadir' : 'Editar';
   $('#borrar-articulo').hidden = nuevo;
@@ -701,7 +702,10 @@ function abrirArticulo(original) {
   fArticulo.elements.pasillo.value = original.pasillo ?? '';
   revisarArticulo();
   mostrarFoto(null);
-  if (original.foto) fotos.enlace(original.foto).then((url) => editando?.original === original && !editando.fotoNueva && mostrarFoto(url, true));
+  const ficha = editando;
+  if (original.foto) fotos.enlace(original.foto).then((url) => {
+    if (editando === ficha && !ficha.fotoNueva && !ficha.sinFoto) mostrarFoto(url, true);
+  });
   abrir(dArticulo);
   if (nuevo) fArticulo.elements.texto.focus();
 }
@@ -753,15 +757,25 @@ function ponerFotoNueva(blob) {
   mostrarFoto(editando.vistaPrevia);
 }
 
+// Si se elige otra foto o se abre otro artículo mientras se procesa la imagen, descarta el resultado anterior.
+async function procesarFoto(foto) {
+  const ficha = editando;
+  const boton = $('.principal', fArticulo);
+  boton.disabled = true;
+  ficha.procesando = foto;
+  const blob = await foto;
+  if (!dArticulo.open || ficha !== editando || ficha.procesando !== foto) return;
+  boton.disabled = false;
+  if (blob) ponerFotoNueva(blob);
+}
+
 // La cámara y la galería son dos botones: con uno solo, Android enseña nada más que la galería.
-$('#hacer-foto').onchange = $('#elegir-foto').onchange = async (e) => {
-  const blob = await elegirFoto(e.target);
-  if (blob && dArticulo.open) ponerFotoNueva(blob);
-};
+$('#hacer-foto').onchange = $('#elegir-foto').onchange = (e) => procesarFoto(elegirFoto(e.target));
 
 $('#camara-futura').onchange = $('#foto-futura').onchange = async (e) => {
+  const lista = futuraElegida().id;
   const blob = await elegirFoto(e.target);
-  if (blob) anadirFutura(blob);
+  if (blob && ui.vista === 'futuras' && lista === futuraElegida().id && !$('dialog[open]')) anadirFutura(blob);
 };
 
 function anadirFutura(blob) {
@@ -778,30 +792,36 @@ addEventListener('paste', async (e) => {
   const enFuturas = () => ui.vista === 'futuras' && !$('dialog[open]');
   if (!dArticulo.open && !enFuturas()) return;
   e.preventDefault();
+  if (dArticulo.open) return procesarFoto(reducirFoto(imagen));
   const blob = await reducirFoto(imagen);
-  if (blob && dArticulo.open) ponerFotoNueva(blob);
-  else if (blob && enFuturas()) anadirFutura(blob);
+  if (blob && enFuturas()) anadirFutura(blob);
 });
 
 $('#quitar-foto').onclick = () => {
-  Object.assign(editando, { fotoNueva: null, sinFoto: true });
+  Object.assign(editando, { fotoNueva: null, sinFoto: true, procesando: null });
+  $('.principal', fArticulo).disabled = false;
   mostrarFoto(null);
 };
 
 fArticulo.onsubmit = async (e) => {
   e.preventDefault();
-  const { original, fotoNueva, sinFoto } = editando;
+  const ficha = editando;
+  const { original, fotoNueva, sinFoto } = ficha;
   const { texto, nota, lista, precio, cantidad, pasillo } = fArticulo.elements;
   if (!texto.value.trim()) return texto.focus();
 
   let foto = sinFoto ? undefined : original.foto;
   if (fotoNueva) {
     foto = almacen.nuevoId();
+    const boton = $('.principal', fArticulo);
+    boton.disabled = true;
     try {
       await fotos.guardar(foto, fotoNueva);
     } catch {
+      if (ficha === editando) boton.disabled = false;
       return avisar('No queda sitio en este dispositivo para guardar la foto.');
     }
+    if (!dArticulo.open || ficha !== editando || fotoNueva !== ficha.fotoNueva) return;
   }
 
   const campos = {
@@ -905,6 +925,7 @@ function sugerencias(futura = false) {
       dLista.close();
       const id = crearLista(nombre, color, futura, porPasillos);
       avisar(`${nombre}: lista creada`, () => {
+        if (almacen.articulosDe(id).length) return avisar('La lista ya tiene artículos. Puedes eliminarla desde el lápiz.');
         almacen.borrarLista(id);
       });
     } }, nombre));
@@ -1259,7 +1280,8 @@ function pintarCompra() {
       destino = l.id;
       pintarCompra();
     } }), l.nombre));
-  fCompra.elements.tienda.value = tienda.id;
+  // Con una única tienda, elements.tienda es el propio input, no un grupo de botones.
+  for (const opcion of fCompra.querySelectorAll('[name="tienda"]')) opcion.checked = opcion.value === tienda.id;
 
   const { faltan, repasados } = ingredientesPorPasar();
   const sinMarca = (grupo) => grupo.map(({ marcado, ...i }) => i); // Marcar no vuelve a pintar la lista.
@@ -1363,9 +1385,13 @@ async function conectar(formulario, salida, datos) {
   boton.textContent = 'Conectando…';
   salida.hidden = true;
   try {
-    await sincro.conectar(datos);
+    const confirmado = await sincro.conectar(datos, (repo) =>
+      (formulario === fConectar && !almacen.leerEstado().repo) ||
+      confirm(`Se añadirán tus listas locales, fotos, sugerencias y menú a ${repo}. Quienes compartan ese repositorio podrán verlos y cambiarlos. ¿Quieres continuar?`));
+    if (!confirmado) return false;
     const { tipo, mensaje } = sincro.leerEstado();
     if (tipo === 'error') throw new Error(mensaje);
+    if (tipo === 'sin-conexion') throw new Error('Conexión guardada. La lista se sincronizará cuando vuelva la red.');
     return true;
   } catch (e) {
     salida.textContent = e.message;
@@ -1468,10 +1494,8 @@ async function mirarCompartido() {
   ver({ vista: 'futuras', lista: null });
   abrirArticulo({ lista: futuraElegida().id, texto, nota });
   if (!cuantas) return;
-  const foto = await fotos.recogerCompartida().catch(() => null);
-  const blob = await reducirFoto(foto);
-  if (!blob || !dArticulo.open) return;
-  ponerFotoNueva(blob);
+  await procesarFoto(fotos.recogerCompartida().catch(() => null).then(reducirFoto));
+  if (!dArticulo.open || !editando.fotoNueva) return;
   if (cuantas > 1) avisar('De varias fotos solo llega la primera');
 }
 

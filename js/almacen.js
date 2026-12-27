@@ -1,6 +1,6 @@
 // Datos en este dispositivo. Todo se guarda aquí primero; la sincronización va detrás.
 
-import { FUTURAS, esTienda, firmar, fusionar, iguales, limpiar, mismoRegistro, normal, novedades, unirPorNombre, vacio } from './fusion.js';
+import { FUTURAS, esTienda, firmar, fusionar, fusionarCampos, iguales, limpiar, mismoRegistro, normal, novedades, unirPorNombre, vacio } from './fusion.js';
 import { nombreConocido, recordar, recuerdo, sitioDe } from './habituales.js';
 import { masDias, semanaDe } from './menu.js';
 import { colocar, porOrden } from './orden.js';
@@ -30,8 +30,9 @@ function cargar() {
 }
 
 function guardar(cambios) {
-  estado = { ...estado, ...cambios };
-  localStorage.setItem(CLAVE, JSON.stringify(estado));
+  const siguiente = { ...estado, ...cambios };
+  localStorage.setItem(CLAVE, JSON.stringify(siguiente));
+  estado = siguiente;
 }
 
 function avisar(propio, deOtros = []) {
@@ -43,7 +44,7 @@ export const alCambiar = (f) => oyentes.add(f);
 
 // Otra pestaña de este mismo navegador ha cambiado los datos.
 addEventListener('storage', (e) => {
-  if (e.key !== CLAVE) return;
+  if (e.key !== CLAVE && e.key !== null) return;
   estado = cargar();
   avisar(false);
 });
@@ -82,11 +83,11 @@ export const articulosDe = (lista) =>
     .sort(porOrden)
     .map(([id, a]) => ({ id, ...a }));
 
-function cambiar(f) {
+function cambiar(f, nuevos = estado.nuevos) {
   const local = structuredClone(estado.local);
   f(local);
   firmar(estado.local, local, estado.base, yo());
-  guardar({ local });
+  guardar({ local, nuevos });
   avisar(true);
 }
 
@@ -96,11 +97,19 @@ function cambiarConVuelta(f) {
   cambiar(f);
   const despues = estado.local;
   return () => cambiar((d) => {
-    for (const mapa of ['listas', 'articulos', 'menu']) {
+    for (const mapa of ['articulos', 'listas', 'menu']) {
       for (const id of new Set([...Object.keys(antes[mapa]), ...Object.keys(despues[mapa])])) {
-        if (mismoRegistro(antes[mapa][id] ?? {}, despues[mapa][id] ?? {})) continue;
-        if (antes[mapa][id]) d[mapa][id] = antes[mapa][id];
-        else delete d[mapa][id];
+        const previo = antes[mapa][id];
+        const aplicado = despues[mapa][id];
+        const actual = d[mapa][id];
+        if (mismoRegistro(previo ?? {}, aplicado ?? {})) continue;
+        // Conserva las ediciones y los borrados posteriores, también los de otro dispositivo.
+        if (previo && aplicado && actual) d[mapa][id] = fusionarCampos(aplicado, actual, previo);
+        else if (previo && !aplicado && !actual) d[mapa][id] = previo;
+        else if (!previo && actual && mismoRegistro(actual, aplicado)) {
+          if (mapa === 'listas' && Object.values(d.articulos).some((a) => a.lista === id)) continue;
+          delete d[mapa][id];
+        }
       }
     }
   });
@@ -238,13 +247,25 @@ export const repetirSemana = (lunes) => cambiarConVuelta((d) => {
  */
 export const pasarALaCompra = (lista, ingredientes, idsPlatos) =>
   cambiarConVuelta((d) => {
-    const hay = new Map(articulosDe(lista).map((a) => [normal(a.texto), a.id]));
+    const hay = new Map();
+    for (const a of articulosDe(lista)) {
+      if (!a.hecho || !hay.has(normal(a.texto))) hay.set(normal(a.texto), a.id);
+    }
     ingredientes.forEach(({ texto, cantidad }, i) => {
       const nombre = nombreConocido(d, lista, texto);
+      // Puede estar en los pendientes y también entre los ya repasados que se han vuelto a marcar.
       const id = hay.get(normal(nombre)) ?? nuevoId();
+      hay.set(normal(nombre), id);
       const antes = d.articulos[id];
       if (!antes) d.articulos[id] = nuevo(d, lista, nombre, { cantidad }, Date.now() + i);
-      else d.articulos[id] = limpiar({ ...antes, hecho: false, cantidad: antes.hecho ? cantidad : juntarCantidades(antes.cantidad, cantidad) });
+      else {
+        // En la lista, una unidad se muestra sin cantidad. No se convierte en un kilo o un litro.
+        const unidades = [antes.cantidad, cantidad].every((c) => !c || /^\d+$/.test(c));
+        if (!antes.hecho) cantidad = unidades
+          ? juntarCantidades(antes.cantidad || '1', cantidad || '1')
+          : juntarCantidades(antes.cantidad, cantidad);
+        d.articulos[id] = limpiar({ ...antes, hecho: false, cantidad });
+      }
     });
     for (const id of idsPlatos) if (d.menu[id]) d.menu[id].repasado = d.menu[id].ingredientes;
   });
@@ -253,13 +274,13 @@ export const pasarALaCompra = (lista, ingredientes, idsPlatos) =>
 
 /** `respaldo`: el artículo como estaba, por si alguien lo ha borrado mientras se editaba. */
 export function editar(id, campos, respaldo = {}) {
-  estado.nuevos = estado.nuevos.filter((n) => n !== id); // Si se toca, es que se ha visto.
+  const nuevos = estado.nuevos.filter((n) => n !== id); // Si se toca, es que se ha visto.
   cambiar((d) => {
     const antes = d.articulos[id] ?? respaldo;
     d.articulos[id] = limpiar({ ...antes, ...campos });
     // En otra lista, el sitio que tuviera en la anterior no vale.
     if (campos.lista) d.articulos[id] = limpiar({ ...d.articulos[id], orden: sitioDe(d.habituales, campos.lista, d.articulos[id].texto) });
-  });
+  }, nuevos);
 }
 
 /** Pone un artículo justo detrás de otro, o el primero si `anterior` es null. */
@@ -326,14 +347,11 @@ export function prepararPara(repo, veniaDeOtro) {
   avisar(false);
 }
 
-export function unirConRemoto(remoto) {
-  guardar({ local: unirPorNombre(estado.local, remoto) });
-  return estado.local;
-}
-
 /** Da por sincronizado `fusion`, conservando lo que se haya tocado desde `inicio`. */
-export function asentar(inicio, fusion, rev) {
-  const local = fusionar(inicio, estado.local, fusion);
+export function asentar(inicio, fusion, rev, primeraDescarga) {
+  // Hasta que se guarda con éxito, la tienda local conserva su nombre y su identificador.
+  const actual = primeraDescarga ? unirPorNombre(estado.local, primeraDescarga) : estado.local;
+  const local = fusionar(inicio, actual, fusion);
   const hayNovedades = !iguales(local, estado.local);
   // Al unirse por primera vez llega la lista entera: ahí no hay nada que resaltar. Y lo que viene
   // firmado con el mismo nombre lo ha hecho la misma persona, en otro de sus dispositivos.

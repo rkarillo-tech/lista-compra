@@ -60,6 +60,10 @@ Lo hace una sola persona, una vez. En la aplicación, **Compartir → Quiero com
 
 Pega los dos datos y pulsa **Enviar invitación**. Los demás solo abren el enlace; no necesitan cuenta de GitHub.
 
+Si recibes una invitación y tienes datos locales, la aplicación te pedirá confirmación antes de añadirlos al repositorio de destino. Esto incluye las fotos, las sugerencias y el menú. Si ya compartes otra lista, primero deben enviarse los cambios pendientes. Al cambiar de repositorio, la lista anterior se queda en el suyo.
+
+**Desconectar este dispositivo** conserva la copia local y deja de sincronizarla en todas las pestañas de ese navegador. Si después quieres compartir esa copia en otro repositorio, tendrás que confirmar que quieres mezclar los datos.
+
 > **El enlace de invitación lleva la llave dentro.** Quien lo tenga puede ver y cambiar la lista, pero nada más de tu GitHub. Para echar a alguien, borra la llave en [GitHub → Fine-grained tokens](https://github.com/settings/personal-access-tokens), crea otra, ponla en **Compartir** y vuelve a invitar a los demás.
 
 ## 3. Ponerla en el móvil

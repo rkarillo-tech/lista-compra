@@ -89,5 +89,13 @@ test('las cantidades de lo mismo se suman', () => {
 });
 
 test('una cantidad que no se puede sumar no multiplica el precio', () => {
-  assert.equal(importe({ precio: 2, cantidad: '500 g y 2' }), 2);
+  for (const cantidad of ['500 g y 2', '2 y 500 g', '3 latas y 1 kg']) {
+    assert.equal(importe({ precio: 2, cantidad }), 2);
+    assert.equal(precioDe(cantidad), 'Precio (€)');
+  }
+});
+
+test('el medio céntimo se redondea hacia arriba aunque el precio no sea exacto en binario', () => {
+  assert.equal(importe({ precio: 2.55, cantidad: '½ kg' }), 1.28);
+  assert.equal(importe({ precio: 1.15, cantidad: '1,5 l' }), 1.73);
 });

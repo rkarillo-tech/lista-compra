@@ -272,8 +272,22 @@ test('del menú se descarta lo que no se entiende', () => {
     d.menu.a = { dia: 'lunes', texto: 'A' };
     d.menu.b = { dia: '2026-12-28' };
     d.menu.c = { dia: '2026-12-28', texto: 'C', ingredientes: 7, momento: {} };
+    d.menu.d = { dia: '2026-02-29', texto: 'D' };
+    d.menu.e = { dia: '2026-13-01', texto: 'E' };
+    d.menu.f = { dia: '2026-12-28', texto: '' };
   });
   assert.deepEqual(leerArchivo(JSON.stringify(raro)).datos.menu, { sopa: base.menu.sopa, c: { dia: '2026-12-28', texto: 'C', creado: 0 } });
+});
+
+test('un nombre vacío o un id dentro del registro no rompe la vista ni cambia la clave', () => {
+  const { datos } = leerArchivo(JSON.stringify({
+    listas: { a: { nombre: '' }, b: { nombre: 'Tienda', id: 'otra' } },
+    articulos: { x: { lista: 'futuras', texto: '' }, y: { lista: 'b', texto: 'Pan', id: 'x' } },
+    habituales: { z: { texto: ' ' } },
+  }));
+  assert.deepEqual(datos.listas, { b: { nombre: 'Tienda', creada: 0 } });
+  assert.deepEqual(datos.articulos, { y: { lista: 'b', texto: 'Pan', creado: 0 } });
+  assert.deepEqual(datos.habituales, {});
 });
 
 // Lo que hace sincro.js al leer: fusiona y, si el resultado no es lo que hay, lo guarda.

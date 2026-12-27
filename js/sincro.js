@@ -2,7 +2,7 @@
 
 import * as almacen from './almacen.js';
 import * as fotos from './fotos.js';
-import { ErrorArchivo, baseSinMenuPerdido, escribirArchivo, fotosDe, fusionar, iguales, leerArchivo, vacio } from './fusion.js';
+import { ErrorArchivo, baseSinMenuPerdido, escribirArchivo, fotosDe, fusionar, iguales, leerArchivo, unirPorNombre, vacio } from './fusion.js';
 import { ErrorGitHub, aBase64, cliente } from './github.js';
 
 const CLAVE = 'compra:conexion';
@@ -11,7 +11,17 @@ const CADA = 15_000; // Mientras se está mirando. Si no hay cambios, GitHub no 
 const INTENTOS = 6;
 const MARGEN_FOTOS = 60_000; // Una foto quitada tarda esto en borrarse, para poder deshacer.
 
-let conexion = JSON.parse(localStorage.getItem(CLAVE) ?? 'null');
+function leerConexion() {
+  try {
+    const datos = JSON.parse(localStorage.getItem(CLAVE));
+    if (datos?.repo && leerRepo(datos.repo) === datos.repo && typeof datos.llave === 'string' && datos.llave) return datos;
+  } catch {
+    // Una conexión ilegible no impide seguir usando la copia local.
+  }
+  return null;
+}
+
+let conexion = leerConexion();
 let estado = { tipo: conexion ? 'pendiente' : 'local' };
 let etag = null; // Solo tiene valor si lo que hay en GitHub es igual que `base`.
 let sha;
@@ -32,8 +42,16 @@ function poner(nuevo) {
 
 export function iniciar(alCambiar) {
   alCambiarEstado = alCambiar;
+  // Si la copia de este dispositivo se ha perdido, vuelve a bajar la lista a la que está conectado.
+  if (conexion && !almacen.leerEstado().repo) almacen.prepararPara(conexion.repo);
   prepararDescarga();
   almacen.alCambiar(({ propio }) => propio && programar(800));
+  addEventListener('storage', ({ key }) => {
+    etag = null; // La copia base podría haber cambiado en otra pestaña.
+    if (key !== CLAVE && key !== null) return;
+    usarConexion(leerConexion());
+    sincronizar();
+  });
   addEventListener('online', () => sincronizar());
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden || almacen.hayPendientes()) sincronizar();
@@ -51,36 +69,57 @@ function prepararDescarga() {
   fotos.usarDescarga(conexion && ((id) => cliente(conexion).descargar(`fotos/${id}.jpg`)));
 }
 
-export async function conectar({ repo, llave }) {
-  const info = await cliente({ repo, llave }).repositorio().catch((e) => {
+export async function conectar({ repo, llave }, confirmarMezcla) {
+  const anterior = conexion;
+  const gh = cliente({ repo, llave });
+  const info = await gh.repositorio().catch((e) => {
     throw traducir(e);
   });
   if (!info.private) {
     throw new Error('Ese repositorio es público y cualquiera vería tu lista. Hazlo privado y vuelve a intentarlo.');
   }
-  const cambiaDeRepo = almacen.leerEstado().repo !== info.full_name;
-  almacen.prepararPara(info.full_name, Boolean(conexion));
-  if (cambiaDeRepo) await fotos.marcarTodasPendientes().catch(() => {});
-  usarConexion({ repo: info.full_name, llave });
+  const origen = almacen.leerEstado().repo;
+  const cambiaDeRepo = origen !== info.full_name;
+  if (cambiaDeRepo && anterior) {
+    // Antes de sustituir la copia local, comprueba que la nueva se puede leer.
+    const { texto } = await gh.leer(ARCHIVO).catch((e) => {
+      throw traducir(e);
+    });
+    if (texto !== null) leerArchivo(texto);
+  }
+  if (cambiaDeRepo && !anterior && !iguales(almacen.datos(), vacio())) {
+    if (!confirmarMezcla?.(info.full_name)) return false;
+    if (fotosDe(almacen.datos()).size) await fotos.marcarTodasPendientes();
+  }
+  if (conexion !== anterior || almacen.leerEstado().repo !== origen) throw new Error('La conexión ha cambiado. Vuelve a intentarlo.');
+  if (cambiaDeRepo && anterior && almacen.hayPendientes()) {
+    throw new Error('Quedan cambios sin enviar. Sincroniza la lista actual antes de cambiar de repositorio.');
+  }
+  almacen.prepararPara(info.full_name, Boolean(anterior));
+  const nueva = { repo: info.full_name, llave };
+  localStorage.setItem(CLAVE, JSON.stringify(nueva));
+  usarConexion(nueva);
   if (enCurso) await enCurso;
   await sincronizar();
+  return conexion === nueva;
 }
 
 export function desconectar() {
+  localStorage.removeItem(CLAVE);
   usarConexion(null);
-  poner({ tipo: 'local' });
 }
 
 function usarConexion(nueva) {
   conexion = nueva;
   etag = null;
-  if (nueva) localStorage.setItem(CLAVE, JSON.stringify(nueva));
-  else localStorage.removeItem(CLAVE);
+  ultimaEscritura = 0;
+  clearTimeout(temporizador);
   prepararDescarga();
+  poner({ tipo: nueva ? 'pendiente' : 'local', hora: undefined });
 }
 
 export function sincronizar() {
-  if (!conexion) return Promise.resolve();
+  if (!conexion || conexion.repo !== almacen.leerEstado().repo) return Promise.resolve();
   if (enCurso) {
     repetir = true;
     return enCurso;
@@ -95,11 +134,15 @@ export function sincronizar() {
 
 async function pasada(mia) {
   const gh = cliente(mia);
-  const sigo = () => conexion === mia;
+  const sigo = () => conexion === mia && mia.repo === almacen.leerEstado().repo;
   try {
     for (let intento = 1; ; intento++) {
+      if (!sigo()) return;
+      const baseAlPedir = almacen.leerEstado().base;
       const leido = await gh.leer(ARCHIVO, etag);
       if (!sigo()) return;
+      // Si mientras se leía otra pestaña ha sincronizado, esa respuesta puede estar desfasada.
+      if (baseAlPedir !== almacen.leerEstado().base) return programar(300);
 
       let { base, rev } = almacen.leerEstado();
       const primeraVez = rev === null;
@@ -123,10 +166,11 @@ async function pasada(mia) {
         }
       }
 
-      const inicio = primeraVez ? almacen.unirConRemoto(remoto) : almacen.datos();
+      const inicio = primeraVez ? unirPorNombre(almacen.datos(), remoto) : almacen.datos();
       const fusion = fusionar(base, inicio, remoto);
-      await subirFotos(gh, fusion);
+      await subirFotos(gh, fusion, sigo);
       if (!sigo()) return;
+      if (baseAlPedir !== almacen.leerEstado().base) return programar(300);
 
       if (iguales(fusion, remoto) && leido.texto !== null) {
         if (!leido.sinCambios) etag = leido.etag;
@@ -146,10 +190,10 @@ async function pasada(mia) {
         ultimaEscritura = Date.now();
         apuntarFotosSobrantes([base, inicio], fusion);
       }
-      almacen.asentar(inicio, fusion, revRemota);
+      almacen.asentar(inicio, fusion, revRemota, primeraVez ? remoto : null);
       break;
     }
-    await borrarFotosSobrantes(gh);
+    await borrarFotosSobrantes(gh, sigo);
     if (!sigo()) return;
     poner({ tipo: 'al-dia', hora: Date.now() });
     if (almacen.hayPendientes()) programar(300);
@@ -174,14 +218,17 @@ function traducir(e) {
 }
 
 // Las fotos se suben antes que la lista: quien vea el artículo ya puede ver su foto.
-async function subirFotos(gh, datos) {
+async function subirFotos(gh, datos, sigo) {
   for (const { id, blob } of await fotos.pendientes(fotosDe(datos))) {
     const ruta = `fotos/${id}.jpg`;
     const contenido = await fotos.enBase64(blob);
-    for (let intento = 1; !(await gh.escribir(ruta, contenido, undefined, 'Añade una foto')); intento++) {
+    for (let intento = 1; sigo(); intento++) {
+      if (await gh.escribir(ruta, contenido, undefined, 'Añade una foto')) break;
+      if (!sigo()) return;
       if ((await gh.carpeta('fotos')).has(`${id}.jpg`)) break; // Ya estaba subida.
       if (intento === INTENTOS) throw new ErrorGitHub(409, 'No se ha podido subir una foto. Se reintentará sola.');
     }
+    if (!sigo()) return;
     await fotos.marcarSubida(id, blob);
   }
 }
@@ -195,18 +242,18 @@ function apuntarFotosSobrantes(antes, despues) {
   almacen.guardarFotosPorBorrar(cola);
 }
 
-async function borrarFotosSobrantes(gh) {
+async function borrarFotosSobrantes(gh, sigo) {
   const cola = { ...almacen.leerEstado().fotosPorBorrar };
   const vencidas = Object.keys(cola).filter((id) => Date.now() - cola[id] > MARGEN_FOTOS);
   if (!vencidas.length) return;
-  const enUso = fotosDe(almacen.datos());
   const subidas = await gh.carpeta('fotos');
   for (const id of vencidas) {
+    if (!sigo()) return;
     const suSha = subidas.get(`${id}.jpg`);
-    if (suSha && !enUso.has(id)) await gh.borrar(`fotos/${id}.jpg`, suSha, 'Borra una foto');
+    if (suSha && !fotosDe(almacen.datos()).has(id)) await gh.borrar(`fotos/${id}.jpg`, suSha, 'Borra una foto');
     delete cola[id];
   }
-  almacen.guardarFotosPorBorrar(cola);
+  if (sigo()) almacen.guardarFotosPorBorrar(cola);
 }
 
 // --- Invitaciones ---
@@ -223,8 +270,11 @@ export function leerInvitacion(texto) {
   const codigo = texto.match(/#unir=([\w-]+)/)?.[1];
   if (!codigo) return null;
   try {
-    const [repo, llave] = JSON.parse(atob(codigo.replaceAll('-', '+').replaceAll('_', '/')));
-    return leerRepo(repo) && typeof llave === 'string' && llave ? { repo, llave } : null;
+    const datos = JSON.parse(atob(codigo.replaceAll('-', '+').replaceAll('_', '/')));
+    if (!Array.isArray(datos)) return null;
+    const [nombre, llave] = datos;
+    const repo = typeof nombre === 'string' && leerRepo(nombre);
+    return repo && typeof llave === 'string' && llave.trim() ? { repo, llave: llave.trim() } : null;
   } catch {
     return null;
   }

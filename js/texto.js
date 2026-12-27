@@ -110,21 +110,23 @@ export function juntarCantidades(una = '', otra = '') {
 /** Para enseñarla: «×2», «1,5 kg». */
 export const verCantidad = (cantidad) => (/^\d+$/.test(cantidad) ? `×${cantidad}` : cantidad);
 
-// «500 g», y también «500 g y 2».
-const esPeso = (unidad) => ['g', 'ml', 'cl'].includes(unidad.split(' ')[0]);
+// El precio es del conjunto si es un envase o se han juntado medidas incompatibles.
+const precioDelConjunto = (unidad) => ['g', 'ml', 'cl'].includes(unidad) || /(^| )y /.test(unidad);
 
 /** De qué es el precio que se apunta. Con gramos o mililitros, el de todo; así viene en el envase. */
 export function precioDe(cantidad) {
   const { valor = 1, unidad = '' } = medir(cantidad) ?? {};
   if (unidad === 'kg') return 'Precio por kilo (€)';
   if (unidad === 'l') return 'Precio por litro (€)';
-  return valor === 1 || esPeso(unidad) ? 'Precio (€)' : 'Precio de cada uno (€)';
+  return valor === 1 || precioDelConjunto(unidad) ? 'Precio (€)' : 'Precio de cada uno (€)';
 }
 
 /** Lo que cuesta un artículo, contando su cantidad. */
 export function importe({ precio, cantidad }) {
   const { valor = 1, unidad = '' } = medir(cantidad) ?? {};
-  return Math.round(precio * 100 * (esPeso(unidad) ? 1 : valor || 1)) / 100;
+  const centimos = Math.round(precio * 100);
+  const milesimas = precioDelConjunto(unidad) ? 1000 : Math.round((valor || 1) * 1000);
+  return Math.round(centimos * milesimas / 1000) / 100;
 }
 
 // --- Lo que se manda desde otra aplicación con «Compartir» ---

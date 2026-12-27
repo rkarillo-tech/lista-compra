@@ -9,6 +9,11 @@ export const esTienda = (datos, id) => !esFutura(datos, id) && !datos.listas[id]
 
 const ID_VALIDO = /^[\w-]{1,60}$/;
 const DIA_VALIDO = /^\d{4}-\d{2}-\d{2}$/;
+function diaValido(dia) {
+  if (typeof dia !== 'string' || !DIA_VALIDO.test(dia)) return false;
+  const fecha = new Date(`${dia}T00:00Z`);
+  return Number.isFinite(fecha.getTime()) && fecha.toISOString().slice(0, 10) === dia;
+}
 
 export const vacio = () => ({ listas: {}, articulos: {}, habituales: {}, menu: {} });
 
@@ -34,9 +39,10 @@ export function leerArchivo(texto) {
 
   const datos = vacio();
   for (const [id, l] of Object.entries(crudo.listas)) {
-    if (!idValido(id) || !esObjeto(l) || typeof l.nombre !== 'string') continue;
+    if (!idValido(id) || !esObjeto(l) || !cadena(l.nombre).trim()) continue;
     datos.listas[id] = limpiar({
       ...l,
+      id: undefined,
       creada: Number(l.creada) || 0,
       color: cadena(l.color),
       pasillos: cadena(l.pasillos),
@@ -44,9 +50,10 @@ export function leerArchivo(texto) {
     });
   }
   for (const [id, a] of Object.entries(crudo.articulos)) {
-    if (!idValido(id) || !esObjeto(a) || typeof a.texto !== 'string' || !idValido(a.lista)) continue;
+    if (!idValido(id) || !esObjeto(a) || !cadena(a.texto).trim() || !idValido(a.lista)) continue;
     datos.articulos[id] = limpiar({
       ...a,
+      id: undefined,
       creado: Number(a.creado) || 0,
       hecho: a.hecho === true,
       nota: cadena(a.nota),
@@ -60,7 +67,7 @@ export function leerArchivo(texto) {
   }
   if (esObjeto(crudo.habituales)) {
     for (const [id, h] of Object.entries(crudo.habituales)) {
-      if (!idValido(id) || !esObjeto(h) || typeof h.texto !== 'string') continue;
+      if (!idValido(id) || !esObjeto(h) || !cadena(h.texto).trim()) continue;
       datos.habituales[id] = limpiar({ ...h, comprado: Number(h.comprado) || 0, orden: numero(h.orden), precio: numero(h.precio), pasillo: cadena(h.pasillo) });
     }
   } else {
@@ -68,9 +75,10 @@ export function leerArchivo(texto) {
   }
   if (esObjeto(crudo.menu)) {
     for (const [id, p] of Object.entries(crudo.menu)) {
-      if (!idValido(id) || !esObjeto(p) || typeof p.texto !== 'string' || !DIA_VALIDO.test(p.dia)) continue;
+      if (!idValido(id) || !esObjeto(p) || !cadena(p.texto).trim() || !diaValido(p.dia)) continue;
       datos.menu[id] = limpiar({
         ...p,
+        id: undefined,
         creado: Number(p.creado) || 0,
         ...firma(p),
         ...Object.fromEntries(['momento', 'ingredientes', 'repasado', 'nota'].map((c) => [c, cadena(p[c])])),
@@ -145,7 +153,7 @@ function fusionarMapa(base, local, remoto) {
   return salida;
 }
 
-function fusionarCampos(base, local, remoto) {
+export function fusionarCampos(base, local, remoto) {
   const salida = {};
   for (const campo of new Set([...Object.keys(remoto), ...Object.keys(local)])) {
     salida[campo] = local[campo] === base[campo] ? remoto[campo] : local[campo];
