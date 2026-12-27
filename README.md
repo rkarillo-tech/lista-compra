@@ -17,6 +17,7 @@ Una lista por tienda, compartida, que funciona también sin cobertura. La misma 
   - Si pegas un enlace, se abre la ventana para ponerle nombre.
   - En **Android**, con la aplicación instalada, el botón **Compartir** del navegador, de una tienda o de la galería permite elegir «Compra», y aquí llega el producto con su enlace o la **foto**. De varias fotos, solo la primera. En el iPhone no existe esa posibilidad: hay que copiar el enlace y pegarlo, o elegir la foto de la galería.
   - En un **ordenador**, «Copiar imagen» en cualquier web y pegarla en Futuras (Ctrl + V) abre la ventana con esa foto.
+  - Un artículo puede **incluir** otras cosas: un cumpleaños, la tarta, las velas y el regalo. Se añaden al abrirlo, en **Qué incluye** (también pegando varias líneas), y se marcan en la propia tarjeta, que dice cuántas van: «1 de 3».
   - Cuando toque comprarlo, ábrelo y cámbialo a una tienda.
 - **Menú**: qué se come cada día, por semanas. La comida y la cena están siempre a la vista; el **+** de cada día añade otro plato, un desayuno o una merienda.
   - Si pones los **ingredientes** (uno en cada línea, con su cantidad), **Pasar ingredientes a la compra** junta los de toda la semana, suma lo que se repite y los añade a la tienda que elijas. Antes puedes desmarcar lo que ya tengas en casa. Los días pasados no cuentan.
@@ -25,6 +26,8 @@ Una lista por tienda, compartida, que funciona también sin cobertura. La misma 
   - **Enviar** manda la semana como texto, por WhatsApp o por donde quieras. En un ordenador la copia, para pegarla.
   - Lo de hoy se ve también en **Inicio**.
 - **Listas modelo**: lo que se repite (la compra del mes, la maleta), para añadirlo de un toque. En cualquier lista, **Listas modelo** guarda lo que hay en ella y añade lo que falte de las guardadas.
+- **Contraseña**: en el **lápiz** de una lista, de compra o de Futuras, **Poner contraseña** hace que solo la vean quienes la sepan. En cada dispositivo se escribe una vez. Ver [Listas con contraseña](#listas-con-contraseña).
+- **Copia de seguridad**, en **Ajustes**: **Guardar copia** descarga un archivo con todo, también las fotos, y **Recuperar…** devuelve lo que elijas de él. Ver [Recuperar algo borrado](#recuperar-algo-borrado).
 - **Ajustes** (la rueda dentada): tu nombre, para que los demás sepan qué añades tú; tema claro, sepia u oscuro, color de la cabecera, de los botones, de cada tienda y de cada lista de Futuras, tamaño de letra y pantalla encendida. Cada dispositivo tiene los suyos, salvo el color de las tiendas y las listas, que lo ven todos. También permite quitar sugerencias, y eso se quita para todos.
 - **+ Nueva lista** crea una tienda con el nombre y el color que quieras. El **lápiz** cambia o elimina una lista o un artículo.
 
@@ -39,7 +42,7 @@ No hay servidor ni base de datos: son archivos HTML que se ejecutan en tu móvil
 
 Cada móvil guarda su copia y envía los cambios al momento; los de los demás llegan en unos 15 segundos mientras la aplicación está abierta. Si dos personas cambian cosas a la vez, se juntan los cambios de ambas.
 
-Lo que se compra se recuerda en `lista.json`, en `habituales` (los últimos 500 artículos distintos, con su sitio en cada tienda), así que las sugerencias son las mismas en todos los dispositivos. El menú está en `menu` (los últimos 500 platos). En lo que alguien añade o cambia, `de` es su nombre y `tocado`, cuándo. Para que deje de sugerir algo, quítalo en **Ajustes → Sugerencias al escribir**.
+Lo que se compra se recuerda en `lista.json`, en `habituales` (los últimos 500 artículos distintos, con su sitio en cada tienda), así que las sugerencias son las mismas en todos los dispositivos. Lo que incluye un artículo está en sus campos `parte:…`, con «✓» delante si ya está. El menú está en `menu` (los últimos 500 platos). En lo que alguien añade o cambia, `de` es su nombre y `tocado`, cuándo. Para que deje de sugerir algo, quítalo en **Ajustes → Sugerencias al escribir**.
 
 ### Cuánto ocupan las fotos
 
@@ -71,9 +74,24 @@ Si recibes una invitación y tienes datos locales, la aplicación te pedirá con
 - **Android (Chrome)**: menú ⋮ → **Añadir a pantalla de inicio**.
 - **iPhone (Safari)**: Compartir → **Añadir a pantalla de inicio**. En el iPhone la aplicación instalada no comparte datos con Safari, así que ábrela desde el icono y pega ahí la invitación: **Me han pasado una invitación**.
 
+## Listas con contraseña
+
+Lo que hay dentro de la lista, sus sugerencias y sus fotos se cifran en el dispositivo antes de enviarse, así que tampoco se pueden leer en GitHub. Conviene saber:
+
+- **Si se olvida la contraseña, nadie puede recuperar lo que hay dentro.** No se guarda en ningún sitio.
+- Los demás ven que la lista existe, su nombre y su color, y pueden eliminarla. No pueden ver ni cambiar lo que lleva.
+- Lo que la lista tuviera antes de ponerle contraseña sigue en el historial de GitHub sin cifrar. Para algo secreto, crea la lista ya con contraseña: hay un interruptor en **+ Nueva lista**.
+- Todos los dispositivos tienen que estar actualizados. En una versión anterior la lista aparece vacía, y lo que se añada ahí queda sin cifrar hasta que alguien con la contraseña abra la aplicación.
+- En un dispositivo en el que ya se ha abierto, la ve cualquiera que lo use. **Cerrarla en este dispositivo**, en el lápiz, hace que vuelva a pedir la contraseña.
+- Al **cambiar la contraseña**, los demás dispositivos la vuelven a pedir. Quien ya la hubiera abierto pudo ver lo que había hasta entonces.
+
+En `lista.json`, esas listas llevan `candado` y `cerrada`, y no se pueden editar a mano. El cifrado es AES-GCM de 256 bits, con la clave sacada de la contraseña con PBKDF2 (SHA-256, 600.000 vueltas).
+
 ## Recuperar algo borrado
 
-Cada cambio queda en el historial del repositorio de datos (**Commits**). Eso incluye las fotos: aunque las quites de la lista, siguen en el historial.
+Con una **copia de seguridad**: **Ajustes → Recuperar…** compara el archivo con lo que hay ahora y ofrece lo que falta, lista por lista. Lo que tienes no se borra ni se cambia, y se puede deshacer. Las listas con contraseña van cifradas en la copia y hacen falta sus contraseñas. No incluye la llave de GitHub ni los ajustes de cada dispositivo.
+
+Sin copia, cada cambio queda en el historial del repositorio de datos (**Commits**). Eso incluye las fotos: aunque las quites de la lista, siguen en el historial.
 
 ## Desarrollo
 

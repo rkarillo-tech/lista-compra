@@ -36,6 +36,7 @@ export function sugerir(datos, lista, escrito, cuantos = 4) {
   const busca = sinTildes(escrito);
   if (!busca) return [];
   const articulos = Object.values(datos.articulos);
+  const visible = (h) => h.lista === lista || !datos.listas[h.lista]?.candado; // Lo de una lista con contraseña, solo en ella.
   const comprados = articulos
     .filter((a) => a.hecho && esTienda(datos, a.lista))
     .map((a) => ({ ...a, comprado: a.creado }));
@@ -43,7 +44,7 @@ export function sugerir(datos, lista, escrito, cuantos = 4) {
 
   const nombres = new Map();
   for (const { texto } of [...Object.values(datos.habituales), ...comprados]
-    .filter((h) => ` ${sinTildes(h.texto)}`.includes(` ${busca}`))
+    .filter((h) => visible(h) && ` ${sinTildes(h.texto)}`.includes(` ${busca}`))
     .map((h) => ({ texto: h.texto, orden: orden(h) }))
     .sort((a, b) => b.orden[0] - a.orden[0] || b.orden[1] - a.orden[1] || b.orden[2] - a.orden[2])) {
     if (!nombres.has(normal(texto))) nombres.set(normal(texto), texto);

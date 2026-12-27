@@ -120,6 +120,24 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 19.5l1-4.2L16.3 4.5a2.26 2.26 0 0 1 3.2 3.2L8.7 18.5z"/></svg>
   </template>
 
+  <template id="llave-cerrada">
+    <svg class="llave" viewBox="0 0 24 24" role="img" aria-label="Cerrada con contraseña"><path d="M5.5 11h13v9h-13zM8 11V8a4 4 0 0 1 8 0v3"/></svg>
+  </template>
+  <template id="llave-abierta">
+    <svg class="llave" viewBox="0 0 24 24" role="img" aria-label="Con contraseña, abierta aquí"><path d="M5.5 11h13v9h-13zM8 11V7.5a4 4 0 0 1 7.8-1.2"/></svg>
+  </template>
+
+  <template id="plantilla-cerrada">
+    <form class="cerrada">
+      <p>Tiene contraseña. En este dispositivo solo hay que escribirla una vez.</p>
+      <label class="campo">Contraseña
+        <span class="clave"><input name="contrasena" type="password" required autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="100" enterkeyhint="go"><button type="button" class="ver-clave">Ver</button></span>
+      </label>
+      <p class="error" role="alert" hidden></p>
+      <button class="principal">Abrir</button>
+    </form>
+  </template>
+
   <template id="asa">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h14M5 15h14"/></svg>
   </template>
@@ -188,6 +206,14 @@
       <label class="campo">Nota
         <textarea name="nota" rows="2" maxlength="1000" placeholder="Talla, tienda, enlace…"></textarea>
       </label>
+      <fieldset id="partes">
+        <legend>Qué incluye</legend>
+        <ul class="elegir"></ul>
+        <div class="anadir">
+          <input form="f-parte" name="texto" aria-label="Añadir algo que incluye" placeholder="Tarta, velas, regalo…" autocomplete="off" enterkeyhint="done" maxlength="100">
+          <button form="f-parte" aria-label="Añadir a lo que incluye">+</button>
+        </div>
+      </fieldset>
       <label class="campo" id="campo-pasillo">Pasillo
         <select name="pasillo"></select>
       </label>
@@ -204,6 +230,7 @@
         <button class="principal">Guardar</button>
       </footer>
     </form>
+    <form id="f-parte"></form>
   </dialog>
 
   <dialog id="d-lista" aria-labelledby="t-lista">
@@ -220,10 +247,38 @@
       <fieldset id="color-lista">
         <legend>Color</legend>
       </fieldset>
+      <label class="interruptor" id="campo-candado"><span>Con contraseña<small>Los demás verán que existe, pero no lo que hay.</small></span><input type="checkbox" role="switch" name="candado"></label>
+      <button type="button" id="candado-lista" class="boton ancho"></button>
       <footer>
         <button type="button" id="borrar-lista" class="discreto peligro">Eliminar lista</button>
         <button class="principal">Guardar</button>
       </footer>
+    </form>
+  </dialog>
+
+  <dialog id="d-candado" aria-labelledby="t-candado">
+    <header>
+      <h2 id="t-candado"></h2>
+      <button type="button" class="icono cerrar" aria-label="Cerrar">×</button>
+    </header>
+    <div id="con-candado">
+      <p class="ayuda">En este dispositivo ya está abierta. Si se lo dejas a alguien, puedes cerrarla: para verla habrá que escribir la contraseña.</p>
+      <button type="button" id="cerrar-aqui" class="boton ancho">Cerrarla en este dispositivo</button>
+      <button type="button" id="quitar-candado" class="discreto peligro">Quitar la contraseña</button>
+    </div>
+    <form id="f-candado">
+      <h3>Cambiar la contraseña</h3>
+      <p class="ayuda">Lo que hay dentro se guarda cifrado. Los demás ven el nombre de la lista, pero para abrirla necesitan la contraseña: dísela tú a quien quieras.</p>
+      <p><b>Si se olvida, nadie podrá recuperar la lista.</b></p>
+      <p class="ayuda" id="ya-visto">Lo que ya tenía la lista se ha compartido sin contraseña, y sigue en el historial de GitHub.</p>
+      <label class="campo">Contraseña nueva
+        <span class="clave"><input name="contrasena" type="password" required autocomplete="new-password" autocapitalize="off" spellcheck="false" maxlength="100" placeholder="Mejor varias palabras"><button type="button" class="ver-clave">Ver</button></span>
+      </label>
+      <label class="campo">Otra vez
+        <span class="clave"><input name="repetida" type="password" required autocomplete="new-password" autocapitalize="off" spellcheck="false" maxlength="100"><button type="button" class="ver-clave">Ver</button></span>
+      </label>
+      <p class="error" role="alert" hidden></p>
+      <footer><button class="principal"></button></footer>
     </form>
   </dialog>
 
@@ -290,6 +345,7 @@
       </label>
       <button class="principal"></button>
     </form>
+    <p class="ayuda" id="no-modelo">Esta lista no se puede guardar como modelo: tiene contraseña, y los modelos los ven todos.</p>
   </dialog>
 
   <dialog id="d-compartir" aria-labelledby="t-compartir">
@@ -379,11 +435,30 @@
       <label class="interruptor">Pantalla encendida en las listas<input type="checkbox" role="switch" name="pantalla"></label>
     </form>
     <p class="ayuda">El color de cada tienda y de cada lista de Futuras lo veis todos. Lo demás solo cambia en este dispositivo.</p>
+    <section id="copias">
+      <h3>Copia de seguridad</h3>
+      <p class="ayuda">Un archivo con las listas, el menú y las fotos, para guardarlo donde quieras. De una copia puedes recuperar lo que se haya perdido, sin borrar lo que tengas ahora.</p>
+      <button type="button" id="guardar-copia" class="boton">Guardar copia</button>
+      <label class="boton"><input type="file" accept=".json,application/json" id="abrir-copia">Recuperar…</label>
+      <p class="error" role="alert" hidden></p>
+    </section>
     <details id="olvidar">
       <summary>Sugerencias al escribir</summary>
       <p class="ayuda">Lo que ya habéis comprado. Quita lo que no quieras que se sugiera; se quita para todos.</p>
       <ul></ul>
     </details>
+  </dialog>
+
+  <dialog id="d-recuperar" aria-labelledby="t-recuperar">
+    <form>
+      <header>
+        <h2 id="t-recuperar">Recuperar de una copia</h2>
+        <button type="button" class="icono cerrar" aria-label="Cerrar">×</button>
+      </header>
+      <p id="de-cuando" class="ayuda"></p>
+      <ul class="elegir"></ul>
+      <footer><button class="principal">Recuperar</button></footer>
+    </form>
   </dialog>
 
   <dialog id="d-unirse" aria-labelledby="t-unirse">

@@ -1,6 +1,7 @@
 // Sincronización con el repositorio privado: lista.json y la carpeta fotos/.
 
 import * as almacen from './almacen.js';
+import { abrir, cerrar, cifrarFoto, descifrarFoto, partirFoto } from './candado.js';
 import * as fotos from './fotos.js';
 import { ErrorArchivo, baseSinMenuPerdido, escribirArchivo, fotosDe, fusionar, iguales, leerArchivo, unirPorNombre, vacio } from './fusion.js';
 import { ErrorGitHub, aBase64, cliente } from './github.js';
@@ -66,7 +67,11 @@ function programar(ms) {
 }
 
 function prepararDescarga() {
-  fotos.usarDescarga(conexion && ((id) => cliente(conexion).descargar(`fotos/${id}.jpg`)));
+  fotos.usarDescarga(conexion && (async (foto) => {
+    const { archivo, clave } = partirFoto(foto);
+    const blob = await cliente(conexion).descargar(`fotos/${archivo}.jpg`);
+    return blob && clave ? descifrarFoto(blob, clave) : blob;
+  }));
 }
 
 export async function conectar({ repo, llave }, confirmarMezcla) {
@@ -138,13 +143,20 @@ async function pasada(mia) {
   try {
     for (let intento = 1; ; intento++) {
       if (!sigo()) return;
-      const baseAlPedir = almacen.leerEstado().base;
+      let baseAlPedir = almacen.leerEstado().base;
       const leido = await gh.leer(ARCHIVO, etag);
+      const archivo = leido.texto ? leerArchivo(leido.texto) : null;
+      const abierto = archivo && (await abrir(archivo.datos, almacen.leerEstado().claves, baseAlPedir));
       if (!sigo()) return;
       // Si mientras se leía otra pestaña ha sincronizado, esa respuesta puede estar desfasada.
       if (baseAlPedir !== almacen.leerEstado().base) return programar(300);
 
+      // GitHub puede tardar unos segundos en servir lo que acabamos de escribir.
+      if (archivo?.rev < almacen.leerEstado().rev && Date.now() - ultimaEscritura < 60_000) return programar(3000);
+
+      almacen.cerrarComo(abierto?.datos ?? (leido.sinCambios ? baseAlPedir : vacio()));
       let { base, rev } = almacen.leerEstado();
+      baseAlPedir = base;
       const primeraVez = rev === null;
       let remoto = base;
       let revRemota = rev ?? 0;
@@ -156,13 +168,10 @@ async function pasada(mia) {
           base = vacio();
           menuDesde = 0;
         } else {
-          const archivo = leerArchivo(leido.texto);
-          // GitHub puede tardar unos segundos en servir lo que acabamos de escribir.
-          if (archivo.rev < revRemota && Date.now() - ultimaEscritura < 60_000) return programar(3000);
-          remoto = archivo.datos;
+          remoto = abierto.datos;
           revRemota = archivo.rev;
           menuDesde = archivo.menuDesde;
-          base = baseSinMenuPerdido(base, rev ?? 0, archivo);
+          base = baseSinMenuPerdido(base, rev ?? 0, { ...archivo, datos: remoto });
         }
       }
 
@@ -172,13 +181,15 @@ async function pasada(mia) {
       if (!sigo()) return;
       if (baseAlPedir !== almacen.leerEstado().base) return programar(300);
 
-      if (iguales(fusion, remoto) && leido.texto !== null) {
+      if (iguales(fusion, remoto) && leido.texto !== null && !abierto?.sinCerrar) {
         if (!leido.sinCambios) etag = leido.etag;
       } else {
         revRemota += 1;
         etag = null;
         menuDesde = Math.min(menuDesde, revRemota);
-        const nueva = await gh.escribir(ARCHIVO, aBase64(escribirArchivo(fusion, revRemota, menuDesde)), sha, 'Actualiza la lista');
+        const enviar = escribirArchivo(await cerrar(fusion, almacen.leerEstado().claves), revRemota, menuDesde);
+        if (!sigo()) return;
+        const nueva = await gh.escribir(ARCHIVO, aBase64(enviar), sha, 'Actualiza la lista');
         if (!sigo()) return;
         if (!nueva) {
           // Otra persona ha guardado justo antes: se vuelve a leer y a fusionar.
@@ -189,6 +200,8 @@ async function pasada(mia) {
         sha = nueva;
         ultimaEscritura = Date.now();
         apuntarFotosSobrantes([base, inicio], fusion);
+        // Mientras se guardaba se ha abierto o cerrado una lista: se vuelve a leer, ya con ella así.
+        if (baseAlPedir !== almacen.leerEstado().base) return programar(300);
       }
       almacen.asentar(inicio, fusion, revRemota, primeraVez ? remoto : null);
       break;
@@ -220,12 +233,13 @@ function traducir(e) {
 // Las fotos se suben antes que la lista: quien vea el artículo ya puede ver su foto.
 async function subirFotos(gh, datos, sigo) {
   for (const { id, blob } of await fotos.pendientes(fotosDe(datos))) {
-    const ruta = `fotos/${id}.jpg`;
-    const contenido = await fotos.enBase64(blob);
+    const { archivo, clave } = partirFoto(id);
+    const ruta = `fotos/${archivo}.jpg`;
+    const contenido = await fotos.enBase64(clave ? await cifrarFoto(blob, clave) : blob);
     for (let intento = 1; sigo(); intento++) {
       if (await gh.escribir(ruta, contenido, undefined, 'Añade una foto')) break;
       if (!sigo()) return;
-      if ((await gh.carpeta('fotos')).has(`${id}.jpg`)) break; // Ya estaba subida.
+      if ((await gh.carpeta('fotos')).has(`${archivo}.jpg`)) break; // Ya estaba subida.
       if (intento === INTENTOS) throw new ErrorGitHub(409, 'No se ha podido subir una foto. Se reintentará sola.');
     }
     if (!sigo()) return;
@@ -249,8 +263,9 @@ async function borrarFotosSobrantes(gh, sigo) {
   const subidas = await gh.carpeta('fotos');
   for (const id of vencidas) {
     if (!sigo()) return;
-    const suSha = subidas.get(`${id}.jpg`);
-    if (suSha && !fotosDe(almacen.datos()).has(id)) await gh.borrar(`fotos/${id}.jpg`, suSha, 'Borra una foto');
+    const { archivo } = partirFoto(id);
+    const suSha = subidas.get(`${archivo}.jpg`);
+    if (suSha && !fotosDe(almacen.datos()).has(id)) await gh.borrar(`fotos/${archivo}.jpg`, suSha, 'Borra una foto');
     delete cola[id];
   }
   if (sigo()) almacen.guardarFotosPorBorrar(cola);

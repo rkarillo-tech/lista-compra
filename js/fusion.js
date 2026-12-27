@@ -8,6 +8,7 @@ export const esFutura = (datos, id) => id === FUTURAS || datos.listas[id]?.futur
 export const esTienda = (datos, id) => !esFutura(datos, id) && !datos.listas[id]?.modelo;
 
 const ID_VALIDO = /^[\w-]{1,60}$/;
+const CANDADO_VALIDO = /^[\w-]+\.[\w-]+$/; // Cómo es, en candado.js.
 const DIA_VALIDO = /^\d{4}-\d{2}-\d{2}$/;
 function diaValido(dia) {
   if (typeof dia !== 'string' || !DIA_VALIDO.test(dia)) return false;
@@ -47,32 +48,14 @@ export function leerArchivo(texto) {
       color: cadena(l.color),
       pasillos: cadena(l.pasillos),
       ...Object.fromEntries(['futura', 'oculta', 'modelo', 'agrupar'].map((c) => [c, l[c] === true])),
+      candado: undefined,
+      cerrada: undefined,
+      ...(CANDADO_VALIDO.test(l.candado) && cadena(l.cerrada) && { candado: l.candado, cerrada: l.cerrada }),
     });
   }
-  for (const [id, a] of Object.entries(crudo.articulos)) {
-    if (!idValido(id) || !esObjeto(a) || !cadena(a.texto).trim() || !idValido(a.lista)) continue;
-    datos.articulos[id] = limpiar({
-      ...a,
-      id: undefined,
-      creado: Number(a.creado) || 0,
-      hecho: a.hecho === true,
-      nota: cadena(a.nota),
-      cantidad: cadena(a.cantidad),
-      pasillo: cadena(a.pasillo),
-      ...firma(a),
-      foto: idValido(a.foto) ? a.foto : '',
-      orden: numero(a.orden),
-      precio: numero(a.precio),
-    });
-  }
-  if (esObjeto(crudo.habituales)) {
-    for (const [id, h] of Object.entries(crudo.habituales)) {
-      if (!idValido(id) || !esObjeto(h) || !cadena(h.texto).trim()) continue;
-      datos.habituales[id] = limpiar({ ...h, comprado: Number(h.comprado) || 0, orden: numero(h.orden), precio: numero(h.precio), pasillo: cadena(h.pasillo) });
-    }
-  } else {
-    delete datos.habituales; // Lo ha escrito una versión anterior, que no los conoce: no es que se hayan borrado.
-  }
+  datos.articulos = leerArticulos(crudo.articulos);
+  if (esObjeto(crudo.habituales)) datos.habituales = leerHabituales(crudo.habituales);
+  else delete datos.habituales; // Lo ha escrito una versión anterior, que no los conoce: no es que se hayan borrado.
   if (esObjeto(crudo.menu)) {
     for (const [id, p] of Object.entries(crudo.menu)) {
       if (!idValido(id) || !esObjeto(p) || !cadena(p.texto).trim() || !diaValido(p.dia)) continue;
@@ -87,6 +70,62 @@ export function leerArchivo(texto) {
   }
   return { datos, rev: Number(crudo.rev) || 0, menuDesde: esObjeto(crudo.menu) ? Number(crudo.menuDesde) || 0 : Infinity };
 }
+
+function leerArticulos(crudos) {
+  const salida = {};
+  for (const [id, a] of Object.entries(crudos)) {
+    if (!idValido(id) || !esObjeto(a) || !cadena(a.texto).trim() || !idValido(a.lista)) continue;
+    salida[id] = limpiar({
+      ...a,
+      ...Object.fromEntries(Object.keys(a).filter((c) => c.startsWith(PARTE)).map((c) => [c, cadena(a[c])])),
+      id: undefined,
+      creado: Number(a.creado) || 0,
+      hecho: a.hecho === true,
+      nota: cadena(a.nota),
+      cantidad: cadena(a.cantidad),
+      pasillo: cadena(a.pasillo),
+      ...firma(a),
+      foto: idValido(a.foto) ? a.foto : '',
+      orden: numero(a.orden),
+      precio: numero(a.precio),
+    });
+  }
+  return salida;
+}
+
+function leerHabituales(crudos) {
+  const salida = {};
+  for (const [id, h] of Object.entries(crudos)) {
+    if (!idValido(id) || !esObjeto(h) || !cadena(h.texto).trim()) continue;
+    salida[id] = limpiar({ ...h, comprado: Number(h.comprado) || 0, orden: numero(h.orden), precio: numero(h.precio), pasillo: cadena(h.pasillo) });
+  }
+  return salida;
+}
+
+/** Lo que había dentro de una lista con contraseña, ya descifrado. */
+export function leerContenido(texto, lista) {
+  const { articulos, habituales } = JSON.parse(texto);
+  const suyos = (mapa) => Object.fromEntries(Object.entries(mapa).map(([id, r]) => [id, { ...r, lista }]));
+  return { articulos: leerArticulos(suyos(articulos)), habituales: leerHabituales(suyos(habituales)) };
+}
+
+// --- Lo que incluye un artículo ---
+// Cada cosa es un campo del artículo: `parte:<id>`, con su nombre y, si está hecha, la marca delante. Así, si
+// dos personas marcan a la vez cosas distintas, se juntan los dos cambios.
+
+const PARTE = 'parte:';
+const HECHA = '✓ ';
+
+/** [{ id, texto, hecha }], en el orden en que se añadieron. */
+export const partesDe = (articulo) =>
+  Object.keys(articulo).filter((c) => c.startsWith(PARTE)).sort().map((c) => {
+    const hecha = articulo[c].startsWith(HECHA);
+    return { id: c.slice(PARTE.length), texto: hecha ? articulo[c].slice(HECHA.length) : articulo[c], hecha };
+  });
+
+/** Los campos con los que se guardan. */
+export const camposDePartes = (partes) =>
+  Object.fromEntries(partes.map(({ id, texto, hecha }) => [PARTE + id, (hecha ? HECHA : '') + texto]));
 
 /**
  * Una versión anterior al menú lo quita del archivo cada vez que guarda. `menuDesde` es el `rev` en el
@@ -182,10 +221,11 @@ export const iguales = (a, b) =>
 
 /**
  * Al unirse por primera vez a una lista compartida, «Mercadona» de este dispositivo
- * y «Mercadona» de la compartida pasan a ser la misma lista. Una tienda y una de Futuras o modelo, no.
+ * y «Mercadona» de la compartida pasan a ser la misma lista. Una tienda y una de Futuras o modelo, no;
+ * tampoco una que lleve contraseña.
  */
 export function unirPorNombre(local, remoto) {
-  const clave = (l) => `${l.futura === true} ${l.modelo === true} ${normal(l.nombre)}`;
+  const clave = (l) => `${l.futura === true} ${l.modelo === true} ${l.candado ?? ''} ${normal(l.nombre)}`;
   const porNombre = new Map(Object.entries(remoto.listas).map(([id, l]) => [clave(l), id]));
   const cambio = {};
   const listas = {};

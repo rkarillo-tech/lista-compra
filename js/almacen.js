@@ -1,6 +1,7 @@
 // Datos en este dispositivo. Todo se guarda aquí primero; la sincronización va detrás.
 
-import { FUTURAS, esTienda, firmar, fusionar, fusionarCampos, iguales, limpiar, mismoRegistro, normal, novedades, unirPorNombre, vacio } from './fusion.js';
+import { abre, abrir, cerrar, claveDe, deLista } from './candado.js';
+import { FUTURAS, camposDePartes, esTienda, firmar, fusionar, fusionarCampos, iguales, limpiar, mismoRegistro, normal, novedades, partesDe, unirPorNombre, vacio } from './fusion.js';
 import { nombreConocido, recordar, recuerdo, sitioDe } from './habituales.js';
 import { masDias, semanaDe } from './menu.js';
 import { colocar, porOrden } from './orden.js';
@@ -12,7 +13,9 @@ const PLATOS = 500; // Los que se guardan: más de medio año. Al pasarse, se ol
 
 // local: lo que se ve. base: lo último sincronizado. rev: null si nunca se ha sincronizado.
 // nuevos: ids de lo que ha llegado de otro dispositivo y aquí aún no se ha visto.
-const inicial = () => ({ local: vacio(), base: vacio(), rev: null, repo: null, fotosPorBorrar: {}, nuevos: [] });
+// claves: las de las listas con contraseña que aquí se han abierto; candado -> clave.
+// sueltos: lista -> artículos cambiados aquí que esperan a que se abra, porque le han puesto otra contraseña.
+const inicial = () => ({ local: vacio(), base: vacio(), rev: null, repo: null, fotosPorBorrar: {}, nuevos: [], claves: {}, sueltos: {} });
 
 let estado = cargar();
 let yo = () => ''; // Cómo se llama quien usa este dispositivo.
@@ -55,10 +58,10 @@ export const hayPendientes = () => !iguales(estado.local, estado.base);
 
 const todas = () =>
   Object.entries(estado.local.listas)
-    .map(([id, l]) => ({ id, ...l }))
+    .map(([id, l]) => ({ id, ...l, cerrada: Boolean(l.cerrada) }))
     .sort((a, b) => (a.creada ?? 0) - (b.creada ?? 0));
 
-/** Las tiendas. */
+/** Las tiendas. `cerrada`: tiene contraseña y aquí no se ha abierto. */
 export const listas = () => todas().filter((l) => !l.futura && !l.modelo);
 
 /** Las listas modelo: lo que se compra siempre junto, para añadirlo de una vez a otra lista. */
@@ -68,26 +71,27 @@ export const modelos = () => todas().filter((l) => l.modelo);
 // nombre o color o, al eliminarla, como `oculta`.
 const VARIOS = { nombre: 'Varios', futura: true, creada: 0 };
 
-/** Las listas de Futuras. Siempre hay al menos una, y ninguna con artículos se queda sin verse. */
+/** Las listas de Futuras. Siempre hay al menos una abierta, y ninguna con artículos se queda sin verse. */
 export function futuras() {
   const propias = todas().filter((l) => l.futura && !(l.oculta && !articulosDe(l.id).length));
-  const falta = !propias.length || !estado.local.listas[FUTURAS];
-  return falta ? [{ id: FUTURAS, ...VARIOS }, ...propias] : propias;
+  const falta = propias.every((l) => l.cerrada) || !estado.local.listas[FUTURAS];
+  return falta ? [{ id: FUTURAS, ...VARIOS, cerrada: false }, ...propias] : propias;
 }
 
 export const buscarLista = (id) => [...listas(), ...futuras()].find((l) => l.id === id);
 
+/** Los de una lista cerrada no se saben: lo que haya añadido ahí una versión anterior, a la vista, tampoco cuenta. */
 export const articulosDe = (lista) =>
-  Object.entries(estado.local.articulos)
+  estado.local.listas[lista]?.cerrada ? [] : Object.entries(estado.local.articulos)
     .filter(([, a]) => a.lista === lista)
     .sort(porOrden)
     .map(([id, a]) => ({ id, ...a }));
 
-function cambiar(f, nuevos = estado.nuevos) {
+function cambiar(f, otros) {
   const local = structuredClone(estado.local);
   f(local);
   firmar(estado.local, local, estado.base, yo());
-  guardar({ local, nuevos });
+  guardar({ local, ...otros });
   avisar(true);
 }
 
@@ -115,13 +119,13 @@ function cambiarConVuelta(f) {
   });
 }
 
-export const nuevoId = () =>
-  Date.now().toString(36) + crypto.getRandomValues(new Uint32Array(1))[0].toString(36);
+export const nuevoId = (ahora = Date.now()) =>
+  ahora.toString(36) + crypto.getRandomValues(new Uint32Array(1))[0].toString(36);
 
 /** `futura`: es una lista de Futuras y no una tienda. Si ya hay una con ese nombre, devuelve esa. */
 export function crearLista(nombre, color = '', futura = false, agrupar = false) {
   const limpio = nombre.trim();
-  const existente = (futura ? futuras() : listas()).find((l) => normal(l.nombre) === normal(limpio));
+  const existente = (futura ? futuras() : listas()).find((l) => !l.cerrada && normal(l.nombre) === normal(limpio));
   if (existente) {
     if (color || agrupar) editarLista(existente.id, limpiar({ color, agrupar }));
     return existente.id;
@@ -162,7 +166,7 @@ export function moverPasillo(lista, pasillo, anterior) {
 export function anadir(lista, texto, extra = {}) {
   const limpio = texto.trim();
   const repetido =
-    !extra.foto && !extra.nota && articulosDe(lista).find((a) => normal(a.texto) === normal(limpio));
+    !extra.foto && !extra.nota && !partesDe(extra).length && articulosDe(lista).find((a) => normal(a.texto) === normal(limpio));
   if (repetido) {
     const cantidad = extra.cantidad || repetido.cantidad;
     if (repetido.hecho || cantidad !== repetido.cantidad) editar(repetido.id, { hecho: false, cantidad });
@@ -194,7 +198,8 @@ export function anadirVarios(lista, elementos) {
 }
 
 // La foto no: ocuparía sitio otra vez.
-const paraRepetir = ({ texto, cantidad, nota, precio, pasillo }) => ({ texto, cantidad, nota, precio, pasillo });
+const paraRepetir = ({ texto, cantidad, nota, precio, pasillo, ...resto }) =>
+  ({ texto, cantidad, nota, precio, pasillo, ...camposDePartes(partesDe(resto).map((p) => ({ ...p, hecha: false }))) });
 
 /** Añade a una lista lo de un modelo, con el último precio pagado en ella si se conoce. */
 export const usarModelo = (modelo, lista) =>
@@ -280,8 +285,11 @@ export function editar(id, campos, respaldo = {}) {
     d.articulos[id] = limpiar({ ...antes, ...campos });
     // En otra lista, el sitio que tuviera en la anterior no vale.
     if (campos.lista) d.articulos[id] = limpiar({ ...d.articulos[id], orden: sitioDe(d.habituales, campos.lista, d.articulos[id].texto) });
-  }, nuevos);
+  }, { nuevos });
 }
+
+/** Marca una de las cosas que incluye un artículo, o la desmarca. */
+export const marcarParte = ({ id, ...articulo }, parte, hecha) => editar(id, camposDePartes([{ ...parte, hecha }]), articulo);
 
 /** Pone un artículo justo detrás de otro, o el primero si `anterior` es null. */
 export const mover = (id, anterior) => cambiar((d) => colocar(d, id, anterior));
@@ -336,6 +344,98 @@ export const restaurar = (borrado) =>
     Object.assign(d.articulos, borrado.articulos);
   });
 
+// --- Listas con contraseña ---
+
+/**
+ * Se la pone a una lista, o se la cambia. `fotosNuevas`: cada foto que ya tenía -> la misma, cifrada. Si falta
+ * alguna no hace nada y devuelve null; si no, el id de la lista.
+ */
+export function ponerCandado(id, candado, clave, fotosNuevas = {}) {
+  const lista = estado.local.listas[id] ?? VARIOS;
+  const sinCifrar = (a) => !lista.candado && a.foto;
+  if (articulosDe(id).some((a) => sinCifrar(a) && !fotosNuevas[a.foto])) return null;
+  // La de Futuras que hay siempre no puede quedarse cerrada: lo suyo pasa a otra con el mismo nombre.
+  const destino = id === FUTURAS ? nuevoId() : id;
+  cambiar((d) => {
+    if (id === FUTURAS) d.listas[id] = { ...VARIOS, oculta: true };
+    d.listas[destino] = limpiar({ ...lista, creada: lista.creada || Date.now(), candado, oculta: false });
+    for (const a of Object.values(d.articulos)) {
+      if (a.lista !== id) continue;
+      a.lista = destino;
+      if (sinCifrar(a)) a.foto = fotosNuevas[a.foto];
+    }
+  }, { claves: { ...estado.claves, [candado]: clave } });
+  return destino;
+}
+
+/** Deja de tener contraseña: vuelven a verla todos. Tiene que estar abierta: sin la contraseña no se puede leer. */
+export function quitarCandado(id) {
+  if (!buscarLista(id)?.cerrada) cambiar((d) => delete d.listas[id]?.candado);
+}
+
+/** Cambia cómo están guardados `local` y `base`, no lo que dicen. Si entretanto cambian, vuelve a empezar. */
+async function rehacer(f) {
+  for (;;) {
+    const { local, base } = estado;
+    const cambios = await f(local, base);
+    if (local !== estado.local || base !== estado.base) continue;
+    if (cambios) guardar(cambios);
+    return Boolean(cambios);
+  }
+}
+
+/** Abre una lista en este dispositivo. Devuelve si la contraseña es la suya. */
+export async function abrirLista(id, contrasena) {
+  const { candado, cerrada } = estado.local.listas[id] ?? {};
+  if (!cerrada) return true; // Entretanto la han borrado, o le han quitado la contraseña.
+  const clave = await claveDe(candado, contrasena);
+  if (!(await abre({ cerrada }, clave))) return false;
+  await rehacer(async (local, base) => {
+    const claves = { ...estado.claves, [candado]: clave };
+    const [{ datos: abierto }, { datos: baseAbierta }] = [await abrir(local, claves), await abrir(base, claves)];
+    const { [id]: suyos, ...sueltos } = estado.sueltos;
+    Object.assign(abierto.articulos, suyos);
+    return { local: abierto, base: baseAbierta, claves, sueltos };
+  });
+  avisar(true);
+  return true;
+}
+
+/** La cierra en este dispositivo: para verla habrá que escribir la contraseña. Devuelve sus fotos o, si no lo hace porque tiene cambios sin enviar, null. */
+export async function cerrarLista(id) {
+  const { candado } = estado.local.listas[id];
+  let fotos;
+  const hecho = await rehacer(async (local, base) => {
+    const suyas = Object.keys(local.listas).filter((l) => local.listas[l].candado === candado);
+    fotos = Object.values(local.articulos).filter((a) => a.foto && suyas.includes(a.lista)).map((a) => a.foto);
+    const cambiada = (l) => {
+      const [aqui, enviado] = [local, base].map((d) => (
+        { ...vacio(), listas: { l: { candado: d.listas[l]?.candado } }, articulos: deLista(d.articulos, l), habituales: deLista(d.habituales, l) }));
+      return !iguales(aqui, enviado);
+    };
+    if (estado.rev !== null && suyas.some(cambiada)) return null;
+    const { [candado]: _, ...claves } = estado.claves;
+    const cerrado = await cerrar(local, estado.claves, suyas);
+    return { local: cerrado, base: await cerrar(base, estado.claves, suyas), claves, nuevos: estado.nuevos.filter((n) => cerrado.articulos[n]) };
+  });
+  if (!hecho) return null;
+  avisar(false);
+  return fotos;
+}
+
+// --- Copias de seguridad ---
+
+/** Pone lo elegido de una copia, sin tocar lo que haya; `grupos`, como `loQueFalta` de copia.js. Devuelve cómo deshacerlo. */
+export const recuperar = (grupos) => cambiarConVuelta((d) => {
+  for (const { id, lista, ...mapas } of grupos) {
+    if (lista) d.listas[id] ??= lista;
+    for (const mapa of ['articulos', 'habituales', 'menu']) {
+      for (const [clave, registro] of Object.entries(mapas[mapa] ?? {})) d[mapa][clave] ??= registro;
+    }
+  }
+  olvidarPlatos(d.menu);
+});
+
 // --- Uso exclusivo de la sincronización ---
 
 /** Prepara los datos para trabajar con `repo`. Si es el mismo de antes, no toca nada. */
@@ -343,7 +443,38 @@ export function prepararPara(repo, veniaDeOtro) {
   if (estado.repo === repo) return;
   // La lista del repositorio anterior sigue allí: no se mezcla con la nueva.
   const local = veniaDeOtro ? vacio() : estado.local;
-  guardar({ ...inicial(), local, repo });
+  guardar({ ...inicial(), local, repo, ...(!veniaDeOtro && { claves: estado.claves, sueltos: estado.sueltos }) });
+  avisar(false);
+}
+
+/**
+ * Cierra también aquí las listas que en `remoto` están cerradas porque les acaban de poner contraseña o de
+ * cambiarla. Lo que aquí se hubiera cambiado sin enviarlo pasa a `sueltos`: ni sale sin cifrar ni se pierde.
+ */
+export function cerrarComo(remoto) {
+  const { local, base } = estado;
+  const partes = [local, base].map((d) => ({ ...d, listas: { ...d.listas }, articulos: { ...d.articulos }, habituales: { ...d.habituales } }));
+  const sueltos = { ...estado.sueltos };
+  let hay = false;
+  for (const [id, { candado, cerrada }] of Object.entries(remoto.listas)) {
+    if (!cerrada) {
+      if (!sueltos[id]) continue;
+      Object.assign(partes[0].articulos, sueltos[id]); // Ya no tiene contraseña.
+      delete sueltos[id];
+      hay = true;
+      continue;
+    }
+    const cambiados = Object.entries(deLista(local.articulos, id)).filter(([a, r]) => !base.articulos[a] || !mismoRegistro(base.articulos[a], r));
+    if (!cambiados.length && ![local, base].some((d) => d.listas[id] && !d.listas[id].cerrada)) continue;
+    hay = true;
+    if (cambiados.length) sueltos[id] = { ...sueltos[id], ...Object.fromEntries(cambiados) };
+    for (const d of partes) {
+      if (local.listas[id] && d.listas[id]) d.listas[id] = { ...d.listas[id], candado, cerrada };
+      for (const mapa of ['articulos', 'habituales']) for (const r of Object.keys(deLista(d[mapa], id))) delete d[mapa][r];
+    }
+  }
+  if (!hay) return;
+  guardar({ local: partes[0], base: partes[1], sueltos });
   avisar(false);
 }
 

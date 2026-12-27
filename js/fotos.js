@@ -1,6 +1,9 @@
 // Fotos: se reducen, se guardan en este dispositivo (IndexedDB) y se suben cuando hay conexión.
 
+import { cifrarFoto, descifrarFoto, nuevaFoto, partirFoto } from './candado.js';
+
 const LADO_MAXIMO = 1200;
+const CERRADA = 'cerrada/'; // Las cifradas que solo están aquí, de listas con contraseña sin abrir: `cerrada/<archivo>`.
 const enlaces = new Map(); // id -> URL lista para <img>
 const enCamino = new Map(); // id -> promesa de descarga
 let descargarRemota = null;
@@ -27,6 +30,7 @@ async function operar(modo, f) {
 
 const leer = (id) => operar('readonly', (a) => a.get(id));
 const escribir = (id, valor) => operar('readwrite', (a) => a.put(valor, id));
+const borrar = (id) => operar('readwrite', (a) => a.delete(id));
 
 /** Reduce la foto y, al volver a codificarla, le quita la ubicación y demás metadatos. */
 export async function reducir(archivo) {
@@ -65,15 +69,56 @@ export async function enlace(id) {
 }
 
 async function buscar(id) {
-  let blob = (await leer(id).catch(() => null))?.blob;
-  if (!blob && descargarRemota) {
-    blob = await descargarRemota(id).catch(() => null);
-    if (blob) await escribir(id, { blob, pendiente: false }).catch(() => {});
-  }
+  const blob = await obtener(id);
   if (!blob) return null;
   enlaces.set(id, URL.createObjectURL(blob));
   return enlaces.get(id);
 }
+
+/** La foto, o null si no está disponible ahora mismo. */
+export async function obtener(id) {
+  const guardada = await leer(id).catch(() => null);
+  if (guardada) return guardada.blob;
+  const { archivo, clave } = partirFoto(id);
+  const cerrada = clave && (await leer(CERRADA + archivo).catch(() => null));
+  if (cerrada) {
+    const blob = await descifrarFoto(cerrada.blob, clave);
+    await guardar(id, blob);
+    await borrar(CERRADA + archivo);
+    return blob;
+  }
+  const blob = (await descargarRemota?.(id).catch(() => null)) ?? null;
+  if (blob) await escribir(id, { blob, pendiente: false }).catch(() => {});
+  return blob;
+}
+
+// --- Fotos de listas con contraseña ---
+
+/** Hace una copia cifrada de cada foto y devuelve un objeto con el nombre de antes y el nuevo. `nuevoId` da los nombres. */
+export async function cifradas(ids, nuevoId) {
+  const salida = {};
+  for (const id of ids) {
+    const blob = await obtener(id);
+    if (!blob) throw new Error('Hay fotos que ahora no se pueden descargar. Prueba cuando haya conexión.');
+    salida[id] = nuevaFoto(nuevoId());
+    await guardar(salida[id], blob);
+  }
+  return salida;
+}
+
+/** Al cerrar una lista en este dispositivo, sus fotos no se quedan a la vista. Las que no están subidas se guardan cifradas. */
+export async function cerrar(ids) {
+  for (const id of ids) {
+    const { archivo, clave } = partirFoto(id);
+    const guardada = await leer(id).catch(() => null);
+    if (guardada?.pendiente && clave) await guardarCerrada(archivo, await cifrarFoto(guardada.blob, clave));
+    await borrar(id);
+    URL.revokeObjectURL(enlaces.get(id));
+    enlaces.delete(id);
+  }
+}
+
+export const guardarCerrada = (archivo, blob) => escribir(CERRADA + archivo, { blob });
 
 // --- Uso exclusivo de la sincronización ---
 
@@ -97,12 +142,14 @@ export async function marcarTodasPendientes() {
   }
 }
 
-/** Borra de este dispositivo las fotos que ya no usa ningún artículo. */
-export async function limpiarSobrantes(enUso) {
+/** Borra de este dispositivo las fotos que ya no usa ningún artículo. De las listas sin abrir no se sabe: se dejan. */
+export async function limpiarSobrantes(enUso, hayCerradas) {
   for (const id of await operar('readonly', (a) => a.getAllKeys())) {
-    if (!enUso.has(id)) await operar('readwrite', (a) => a.delete(id));
+    if (!enUso.has(id) && !(hayCerradas && id.startsWith(CERRADA))) await borrar(id);
   }
 }
+
+export const deBase64 = (texto) => new Blob([Uint8Array.from(atob(texto), (c) => c.charCodeAt(0))], { type: 'image/jpeg' });
 
 export const enBase64 = (blob) =>
   new Promise((ok, mal) => {

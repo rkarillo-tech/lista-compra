@@ -58,7 +58,7 @@ test('comprar lo mismo otra vez no lo repite', () => {
   assert.deepEqual(h, { a: { texto: ' leche', lista: 'm', orden: 7, comprado: 2 } });
   recordar(h, 'c', { texto: 'Leche', lista: 'f' }, 3);
   assert.equal(Object.keys(h).length, 2, 'cada tienda tiene su recorrido');
-  assert.deepEqual(sugerir({ articulos: {}, habituales: h }, 'f', 'le'), ['Leche']);
+  assert.deepEqual(sugerir({ listas: {}, articulos: {}, habituales: h }, 'f', 'le'), ['Leche']);
 });
 
 test('corregir el nombre de un artículo olvida el que estaba mal', () => {

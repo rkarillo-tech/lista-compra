@@ -8,7 +8,7 @@ const CACHE = 'compra-v2';
 const COMPARTIDO = 'compra-compartido'; // La foto que llega de otra aplicación, hasta que la página la recoge.
 const ARCHIVOS = [
   './', 'estilos.css', 'manifest.webmanifest',
-  'js/app.js', 'js/almacen.js', 'js/aspecto.js', 'js/fotos.js', 'js/fusion.js', 'js/github.js', 'js/habituales.js', 'js/menu.js', 'js/orden.js',
+  'js/app.js', 'js/almacen.js', 'js/aspecto.js', 'js/candado.js', 'js/copia.js', 'js/fotos.js', 'js/fusion.js', 'js/github.js', 'js/habituales.js', 'js/menu.js', 'js/orden.js',
   'js/pantalla.js', 'js/pasillos.js', 'js/sincro.js', 'js/texto.js',
   'iconos/icono.svg', 'iconos/icono-180.png', 'iconos/icono-192.png', 'iconos/icono-512.png', 'iconos/icono-maskable.png',
 ];
