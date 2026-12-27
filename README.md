@@ -3,15 +3,21 @@
 Una lista por tienda, compartida, que funciona también sin cobertura. La misma web sirve para el móvil (se instala como una aplicación) y para el ordenador, donde se ven todas las listas a la vez.
 
 - **Compra**: una lista por tienda. En el móvil se entra en cada una desde **Inicio**, y la flecha **←**, la casa y el «atrás» del móvil vuelven siempre a Inicio; en el ordenador se ven todas a la vez. Toca un artículo para marcarlo; «Quitar» limpia lo comprado.
+  - **Cantidades**: escribe «2 leches», «1,5 kg de naranjas» o «pan x3» y la cantidad se separa sola. Se cambia con el **lápiz** del artículo, con − y +.
+  - **Precios**, si quieres: se ponen con el lápiz y arriba aparecen el total de la lista y lo que llevas comprado. El último se recuerda para la próxima vez. Con kilos o litros es el precio por kilo o por litro; con gramos, el del envase.
+  - **Agrupar por pasillos** (en el lápiz de cada tienda) junta fruta, carne, lácteos, limpieza… El pasillo se adivina por el nombre; si no acierta, se elige en el lápiz del artículo y se recuerda. El botón de las flechas ordena entonces los pasillos.
   - Al escribir, sugiere lo que ya se ha comprado otras veces.
   - Si copias una lista de WhatsApp o de otro sitio y la **pegas** en «Añadir…», cada línea se convierte en un artículo.
   - El botón de las flechas permite **ordenarlos** arrastrando, según el recorrido de la tienda. El orden se recuerda para las siguientes compras.
   - Lo que llega de otro dispositivo se avisa y queda marcado como **Nuevo** hasta que sales de la lista.
   - Dentro de una lista la pantalla no se apaga, salvo que pasen 10 minutos sin tocarla.
-- **Futuras**: lo que quieres comprar más adelante, con foto, precio, nota o enlace, y el total de cada lista.
+- **Futuras**: lo que quieres comprar más adelante, con foto, cantidad, precio, nota o enlace, y el total de cada lista. El círculo lo marca como comprado.
   - Se reparte en las listas que quieras: Viajes, Regalos, Casa… **+ Nueva lista** las crea y el **lápiz** les cambia el nombre, el color o las elimina. De entrada hay una, «Varios», que también se puede cambiar.
   - La **cámara** hace la foto en el momento; el botón de al lado la elige de la galería.
+  - Si pegas un enlace, se abre la ventana para ponerle nombre.
+  - En **Android**, con la aplicación instalada, el botón **Compartir** del navegador o de una tienda permite elegir «Compra» y el producto llega aquí con su enlace. En el iPhone no existe esa posibilidad: hay que copiar el enlace y pegarlo.
   - Cuando toque comprarlo, ábrelo y cámbialo a una tienda.
+- **Listas modelo**: lo que se repite (la compra del mes, la maleta), para añadirlo de un toque. En cualquier lista, **Listas modelo** guarda lo que hay en ella y añade lo que falte de las guardadas.
 - **Ajustes** (la rueda dentada): tema claro, sepia u oscuro, color de la cabecera, de los botones, de cada tienda y de cada lista de Futuras, tamaño de letra y pantalla encendida. Cada dispositivo tiene los suyos, salvo el color de las tiendas y las listas, que lo ven todos. También permite quitar sugerencias, y eso se quita para todos.
 - **+ Nueva lista** crea una tienda con el nombre y el color que quieras. El **lápiz** cambia o elimina una lista o un artículo.
 

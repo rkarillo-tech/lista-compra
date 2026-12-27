@@ -203,3 +203,33 @@ test('si borran una lista de Futuras mientras otro añade algo en ella, vuelve a
   conFunda.articulos.funda = { lista: 'v', texto: 'Funda', creado: 9 };
   assert.equal(fusionar(conViajes, borrada, conFunda).listas.v.futura, true);
 });
+
+test('se guarda y se lee todo lo que puede llevar una lista o un artículo', () => {
+  const todo = con((d) => {
+    d.listas.m.agrupar = true;
+    d.listas.m.pasillos = 'pan,fruta';
+    d.listas.k = { nombre: 'Compra del mes', modelo: true, creada: 4 };
+    Object.assign(d.articulos.leche, { cantidad: '6', precio: 0.95, pasillo: 'bebidas' });
+    Object.assign(d.habituales.cafe, { precio: 3, pasillo: 'dulces' });
+  });
+  assert.ok(iguales(leerArchivo(escribirArchivo(todo, 1)).datos, todo));
+  const raro = structuredClone(todo);
+  Object.assign(raro.articulos.leche, { cantidad: 6, pasillo: {}, precio: '1' });
+  assert.deepEqual(leerArchivo(JSON.stringify(raro)).datos.articulos.leche, { lista: 'm', texto: 'Leche', creado: 1 });
+});
+
+test('una lista modelo no es una tienda: ni avisa ni se mezcla con otra del mismo nombre', () => {
+  const conModelo = con((d) => {
+    d.listas.k = { nombre: 'Mercadona', modelo: true, creada: 4 };
+    d.articulos.sal = { lista: 'k', texto: 'Sal', creado: 5 };
+  });
+  assert.deepEqual(llegados(base, conModelo), []);
+  const mia = { ...vacio(), listas: { x: { nombre: 'mercadona', creada: 1 } }, articulos: { a: { lista: 'x', texto: 'Sal', creado: 1 } } };
+  assert.equal(unirPorNombre(mia, conModelo).articulos.a.lista, 'm');
+});
+
+test('dos personas cambian la cantidad y el precio de lo mismo: valen los dos cambios', () => {
+  const uno = con((d) => (d.articulos.leche.cantidad = '6'));
+  const otro = con((d) => (d.articulos.leche.precio = 0.95));
+  assert.deepEqual(fusionar(base, uno, otro).articulos.leche, { lista: 'm', texto: 'Leche', creado: 1, cantidad: '6', precio: 0.95 });
+});

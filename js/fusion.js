@@ -4,6 +4,8 @@
 // `lista: FUTURAS` son los de la lista de Futuras que hay siempre, aunque no esté en `listas`.
 export const FUTURAS = 'futuras';
 export const esFutura = (datos, id) => id === FUTURAS || datos.listas[id]?.futura === true;
+/** Una lista donde se compra: ni de Futuras ni una lista modelo, que lleva `modelo: true`. */
+export const esTienda = (datos, id) => !esFutura(datos, id) && !datos.listas[id]?.modelo;
 
 const ID_VALIDO = /^[\w-]{1,60}$/;
 
@@ -32,7 +34,13 @@ export function leerArchivo(texto) {
   const datos = vacio();
   for (const [id, l] of Object.entries(crudo.listas)) {
     if (!idValido(id) || !esObjeto(l) || typeof l.nombre !== 'string') continue;
-    datos.listas[id] = limpiar({ ...l, creada: Number(l.creada) || 0, color: typeof l.color === 'string' ? l.color : '', futura: l.futura === true, oculta: l.oculta === true });
+    datos.listas[id] = limpiar({
+      ...l,
+      creada: Number(l.creada) || 0,
+      color: cadena(l.color),
+      pasillos: cadena(l.pasillos),
+      ...Object.fromEntries(['futura', 'oculta', 'modelo', 'agrupar'].map((c) => [c, l[c] === true])),
+    });
   }
   for (const [id, a] of Object.entries(crudo.articulos)) {
     if (!idValido(id) || !esObjeto(a) || typeof a.texto !== 'string' || !idValido(a.lista)) continue;
@@ -40,7 +48,9 @@ export function leerArchivo(texto) {
       ...a,
       creado: Number(a.creado) || 0,
       hecho: a.hecho === true,
-      nota: typeof a.nota === 'string' ? a.nota : '',
+      nota: cadena(a.nota),
+      cantidad: cadena(a.cantidad),
+      pasillo: cadena(a.pasillo),
       foto: idValido(a.foto) ? a.foto : '',
       orden: numero(a.orden),
       precio: numero(a.precio),
@@ -49,7 +59,7 @@ export function leerArchivo(texto) {
   if (esObjeto(crudo.habituales)) {
     for (const [id, h] of Object.entries(crudo.habituales)) {
       if (!idValido(id) || !esObjeto(h) || typeof h.texto !== 'string') continue;
-      datos.habituales[id] = limpiar({ ...h, comprado: Number(h.comprado) || 0, orden: numero(h.orden) });
+      datos.habituales[id] = limpiar({ ...h, comprado: Number(h.comprado) || 0, orden: numero(h.orden), precio: numero(h.precio), pasillo: cadena(h.pasillo) });
     }
   } else {
     delete datos.habituales; // Lo ha escrito una versión anterior, que no los conoce: no es que se hayan borrado.
@@ -117,7 +127,7 @@ function fusionarCampos(base, local, remoto) {
   return limpiar(salida);
 }
 
-function mismoRegistro(a, b) {
+export function mismoRegistro(a, b) {
   const campos = new Set([...Object.keys(a), ...Object.keys(b)]);
   return [...campos].every((c) => a[c] === b[c]);
 }
@@ -134,10 +144,10 @@ export const iguales = (a, b) =>
 
 /**
  * Al unirse por primera vez a una lista compartida, «Mercadona» de este dispositivo
- * y «Mercadona» de la compartida pasan a ser la misma lista. Una tienda y una de Futuras, no.
+ * y «Mercadona» de la compartida pasan a ser la misma lista. Una tienda y una de Futuras o modelo, no.
  */
 export function unirPorNombre(local, remoto) {
-  const clave = (l) => `${l.futura === true} ${normal(l.nombre)}`;
+  const clave = (l) => `${l.futura === true} ${l.modelo === true} ${normal(l.nombre)}`;
   const porNombre = new Map(Object.entries(remoto.listas).map(([id, l]) => [clave(l), id]));
   const cambio = {};
   const listas = {};
@@ -155,7 +165,7 @@ export function unirPorNombre(local, remoto) {
 
 /** Lo que está por comprar en una tienda y antes no lo estaba: añadido, movido o desmarcado. */
 export function llegados(antes, despues) {
-  const pendiente = (a) => Boolean(a) && !a.hecho && !esFutura(despues, a.lista);
+  const pendiente = (a) => Boolean(a) && !a.hecho && esTienda(despues, a.lista);
   return Object.keys(despues.articulos).filter((id) => {
     const viejo = antes.articulos[id];
     const nuevo = despues.articulos[id];
@@ -169,5 +179,6 @@ export const fotosDe = (datos) =>
 export const normal = (texto) => texto.trim().toLocaleLowerCase('es');
 
 const numero = (v) => (Number.isFinite(v) && v >= 0 ? v : undefined);
+const cadena = (v) => (typeof v === 'string' ? v : '');
 const esObjeto = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 const idValido = (v) => typeof v === 'string' && ID_VALIDO.test(v) && v !== '__proto__';

@@ -1,8 +1,9 @@
 // Datos en este dispositivo. Todo se guarda aquí primero; la sincronización va detrás.
 
-import { FUTURAS, esFutura, fusionar, iguales, limpiar, llegados, normal, unirPorNombre, vacio } from './fusion.js';
-import { recordar, sitioDe } from './habituales.js';
+import { FUTURAS, esTienda, fusionar, iguales, limpiar, llegados, mismoRegistro, normal, unirPorNombre, vacio } from './fusion.js';
+import { recordar, recuerdo, sitioDe } from './habituales.js';
 import { colocar, porOrden } from './orden.js';
+import { enOrden } from './pasillos.js';
 
 const CLAVE = 'compra:datos';
 
@@ -52,7 +53,10 @@ const todas = () =>
     .sort((a, b) => (a.creada ?? 0) - (b.creada ?? 0));
 
 /** Las tiendas. */
-export const listas = () => todas().filter((l) => !l.futura);
+export const listas = () => todas().filter((l) => !l.futura && !l.modelo);
+
+/** Las listas modelo: lo que se compra siempre junto, para añadirlo de una vez a otra lista. */
+export const modelos = () => todas().filter((l) => l.modelo);
 
 // La lista de Futuras que hay de entrada. No se guarda hasta que se cambia: si se le pone otro
 // nombre o color o, al eliminarla, como `oculta`.
@@ -80,19 +84,35 @@ function cambiar(f) {
   avisar(true);
 }
 
+/** Como `cambiar`, pero devuelve una función que deja como estaba lo que haya tocado, y nada más. */
+function cambiarConVuelta(f) {
+  const antes = estado.local;
+  cambiar(f);
+  const despues = estado.local;
+  return () => cambiar((d) => {
+    for (const mapa of ['listas', 'articulos']) {
+      for (const id of new Set([...Object.keys(antes[mapa]), ...Object.keys(despues[mapa])])) {
+        if (mismoRegistro(antes[mapa][id] ?? {}, despues[mapa][id] ?? {})) continue;
+        if (antes[mapa][id]) d[mapa][id] = antes[mapa][id];
+        else delete d[mapa][id];
+      }
+    }
+  });
+}
+
 export const nuevoId = () =>
   Date.now().toString(36) + crypto.getRandomValues(new Uint32Array(1))[0].toString(36);
 
 /** `futura`: es una lista de Futuras y no una tienda. Si ya hay una con ese nombre, devuelve esa. */
-export function crearLista(nombre, color = '', futura = false) {
+export function crearLista(nombre, color = '', futura = false, agrupar = false) {
   const limpio = nombre.trim();
   const existente = (futura ? futuras() : listas()).find((l) => normal(l.nombre) === normal(limpio));
   if (existente) {
-    if (color) editarLista(existente.id, { color });
+    if (color || agrupar) editarLista(existente.id, limpiar({ color, agrupar }));
     return existente.id;
   }
   const id = nuevoId();
-  cambiar((d) => (d.listas[id] = limpiar({ nombre: limpio, color, futura, creada: Date.now() })));
+  cambiar((d) => (d.listas[id] = limpiar({ nombre: limpio, color, futura, agrupar, creada: Date.now() })));
   return id;
 }
 
@@ -116,13 +136,21 @@ export function borrarLista(id) {
   return borrado;
 }
 
-/** Si ya estaba en la lista no lo repite: lo recupera de «Comprado» o devuelve el que hay. */
+/** Pone un pasillo justo detrás de otro en el recorrido de una tienda, o el primero si `anterior` es null. */
+export function moverPasillo(lista, pasillo, anterior) {
+  const orden = enOrden(estado.local.listas[lista]?.pasillos).filter((p) => p !== pasillo);
+  orden.splice(orden.indexOf(anterior) + 1, 0, pasillo);
+  editarLista(lista, { pasillos: orden.join() });
+}
+
+/** Si ya estaba en la lista no lo repite: lo recupera de «Comprado» o devuelve el que hay, con la cantidad nueva. */
 export function anadir(lista, texto, extra = {}) {
   const limpio = texto.trim();
   const repetido =
     !extra.foto && !extra.nota && articulosDe(lista).find((a) => normal(a.texto) === normal(limpio));
   if (repetido) {
-    if (repetido.hecho) editar(repetido.id, { hecho: false });
+    const cantidad = extra.cantidad || repetido.cantidad;
+    if (repetido.hecho || cantidad !== repetido.cantidad) editar(repetido.id, { hecho: false, cantidad });
     return repetido.id;
   }
   const id = nuevoId();
@@ -131,29 +159,41 @@ export function anadir(lista, texto, extra = {}) {
 }
 
 const nuevo = (d, lista, texto, extra, creado = Date.now()) =>
-  limpiar({ lista, texto, orden: sitioDe(d.habituales, lista, texto), ...extra, creado });
+  limpiar({ lista, texto, ...recuerdo(d.habituales, lista, texto), ...extra, creado });
 
-/** Añade varios de una vez. Devuelve { ids, deshacer }; los que ya estaban por comprar no cuentan. */
-export function anadirVarios(lista, textos) {
-  const antes = {};
-  cambiar((d) => {
+/** Añade varios de una vez, cada uno con su `texto` y lo demás que lleve. Devuelve { ids, deshacer }; los que ya estaban por comprar no cuentan. */
+export function anadirVarios(lista, elementos) {
+  const ids = [];
+  const deshacer = cambiarConVuelta((d) => {
     const hay = new Map(articulosDe(lista).map((a) => [normal(a.texto), a.id]));
-    textos.forEach((texto, i) => {
+    elementos.map(limpiar).forEach(({ texto, ...extra }, i) => {
       const id = hay.get(normal(texto)) ?? nuevoId();
-      if (d.articulos[id] && !d.articulos[id].hecho) return;
-      antes[id] = d.articulos[id];
-      d.articulos[id] = antes[id] ? limpiar({ ...antes[id], hecho: false }) : nuevo(d, lista, texto, {}, Date.now() + i);
+      const antes = d.articulos[id];
+      if (antes && !antes.hecho) return;
+      ids.push(id);
+      d.articulos[id] = antes ? limpiar({ ...antes, ...extra, hecho: false }) : nuevo(d, lista, texto, extra, Date.now() + i);
       hay.set(normal(texto), id);
     });
   });
-  const deshacer = () =>
-    cambiar((d) => {
-      for (const [id, a] of Object.entries(antes)) {
-        if (a) d.articulos[id] = a;
-        else delete d.articulos[id];
-      }
-    });
-  return { ids: Object.keys(antes), deshacer };
+  return { ids, deshacer };
+}
+
+// La foto no: ocuparía sitio otra vez.
+const paraRepetir = ({ texto, cantidad, nota, precio, pasillo }) => ({ texto, cantidad, nota, precio, pasillo });
+
+/** Añade a una lista lo de un modelo, con el último precio pagado en ella si se conoce. */
+export const usarModelo = (modelo, lista) =>
+  anadirVarios(lista, articulosDe(modelo).map((a) => ({ ...paraRepetir(a), precio: recuerdo(estado.local.habituales, lista, a.texto).precio ?? a.precio })));
+
+/** Guarda como modelo todo lo que hay en una lista. Si ya hay uno con ese nombre, lo cambia. Devuelve cómo deshacerlo. */
+export function guardarModelo(nombre, lista) {
+  const limpio = nombre.trim();
+  const id = modelos().find((m) => normal(m.nombre) === normal(limpio))?.id ?? nuevoId();
+  return cambiarConVuelta((d) => {
+    d.listas[id] ??= { nombre: limpio, modelo: true, creada: Date.now() };
+    for (const a of articulosDe(id)) delete d.articulos[a.id];
+    articulosDe(lista).forEach((a, i) => (d.articulos[nuevoId()] = limpiar({ lista: id, ...paraRepetir(a), creado: Date.now() + i })));
+  });
 }
 
 /** `respaldo`: el artículo como estaba, por si alguien lo ha borrado mientras se editaba. */
@@ -187,7 +227,7 @@ export function borrarArticulos(ids) {
   return borrado;
 }
 
-/** Quita lo comprado de una lista y lo recuerda, para sugerirlo la próxima vez. */
+/** Quita lo comprado de una lista. Si es de una tienda lo recuerda, para sugerirlo la próxima vez. */
 export function quitarComprado(lista) {
   const borrado = { listas: {}, articulos: {} };
   for (const [id, a] of Object.entries(estado.local.articulos)) {
@@ -196,7 +236,7 @@ export function quitarComprado(lista) {
   cambiar((d) => {
     for (const [id, a] of Object.entries(borrado.articulos)) {
       delete d.articulos[id];
-      recordar(d.habituales, id, a);
+      if (esTienda(d, lista)) recordar(d.habituales, id, a);
     }
   });
   return borrado;
@@ -242,7 +282,7 @@ export function asentar(inicio, fusion, rev) {
   const hayNovedades = !iguales(local, estado.local);
   // Al unirse por primera vez llega la lista entera: ahí no hay nada que resaltar.
   const ids = estado.rev === null ? [] : llegados(estado.local, local);
-  const enTienda = (a) => a && !a.hecho && !esFutura(local, a.lista);
+  const enTienda = (a) => a && !a.hecho && esTienda(local, a.lista);
   const nuevos = [...new Set([...estado.nuevos, ...ids])].filter((id) => enTienda(local.articulos[id]));
   guardar({ local, base: fusion, rev, nuevos });
   if (hayNovedades) avisar(false, ids);

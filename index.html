@@ -56,9 +56,19 @@
         <ul></ul>
         <button type="button">+ Nueva lista</button>
       </nav>
-      <p id="total" class="total" hidden><b></b><small></small></p>
+      <div class="resumen">
+        <p id="total" class="total" hidden><b></b><small></small></p>
+        <button type="button" class="discreto usar-modelos">Listas modelo</button>
+      </div>
       <p id="sin-futuras" class="nada">Guarda aquí lo que quieras comprar más adelante, con foto si te ayuda.</p>
       <ul id="tarjetas" class="tarjetas"></ul>
+      <div class="comprado">
+        <div class="cabecera">
+          <h3>Comprado</h3>
+          <button type="button" class="discreto">Quitar</button>
+        </div>
+        <ul class="tarjetas"></ul>
+      </div>
       <form id="anadir-futura" class="anadir">
         <label class="icono camara tactil">
           <input type="file" accept="image/*" capture="environment" id="camara-futura" aria-label="Añadir haciendo una foto">
@@ -93,7 +103,11 @@
         <button type="button" class="icono editar-lista"></button>
         <button type="button" class="principal listo">Listo</button>
       </header>
-      <p class="ayuda guia">Arrastra cada artículo a su sitio, según el recorrido de la tienda. Se recuerda para la próxima compra.</p>
+      <p class="ayuda guia"></p>
+      <div class="resumen">
+        <p class="total" hidden><b></b><small></small></p>
+        <button type="button" class="discreto usar-modelos">Listas modelo</button>
+      </div>
       <ul class="pendientes"></ul>
       <p class="nada">Nada pendiente.</p>
       <form class="anadir">
@@ -128,11 +142,24 @@
       <label class="campo">Nombre
         <input name="texto" required maxlength="200" autocomplete="off">
       </label>
-      <label class="campo" id="campo-precio">Precio (€)
-        <input name="precio" inputmode="decimal" maxlength="15" autocomplete="off" placeholder="59,99">
-      </label>
+      <div class="pareja">
+        <div class="campo">
+          <label for="cantidad">Cantidad</label>
+          <div class="pasos">
+            <button type="button" id="menos" aria-label="Uno menos">−</button>
+            <input name="cantidad" id="cantidad" maxlength="20" autocomplete="off" placeholder="1">
+            <button type="button" id="mas" aria-label="Uno más">+</button>
+          </div>
+        </div>
+        <label class="campo"><span id="precio-de"></span>
+          <input name="precio" inputmode="decimal" maxlength="15" autocomplete="off" placeholder="2,50">
+        </label>
+      </div>
       <label class="campo">Nota
         <textarea name="nota" rows="2" maxlength="1000" placeholder="Talla, tienda, enlace…"></textarea>
+      </label>
+      <label class="campo" id="campo-pasillo">Pasillo
+        <select name="pasillo"></select>
       </label>
       <fieldset>
         <legend>Tienda</legend>
@@ -159,6 +186,7 @@
         <input name="nombre" required maxlength="40" autocomplete="off">
       </label>
       <div id="mas-sugerencias" class="opciones"></div>
+      <label class="interruptor" id="campo-agrupar"><span>Agrupar por pasillos<small>Fruta, carne, lácteos, limpieza…</small></span><input type="checkbox" role="switch" name="agrupar"></label>
       <fieldset id="color-lista">
         <legend>Color</legend>
       </fieldset>
@@ -166,6 +194,21 @@
         <button type="button" id="borrar-lista" class="discreto peligro">Eliminar lista</button>
         <button class="principal">Guardar</button>
       </footer>
+    </form>
+  </dialog>
+
+  <dialog id="d-modelos" aria-labelledby="t-modelos">
+    <header>
+      <h2 id="t-modelos">Listas modelo</h2>
+      <button type="button" class="icono cerrar" aria-label="Cerrar">×</button>
+    </header>
+    <p class="ayuda">Lo que se repite, para añadirlo de un toque: la compra del mes, la maleta, una barbacoa… Las tenéis todos y sirven en cualquier lista.</p>
+    <div id="modelos"></div>
+    <form id="f-modelo">
+      <label class="campo"><span id="que-guarda"></span>
+        <input name="nombre" required maxlength="40" autocomplete="off" placeholder="Compra del mes">
+      </label>
+      <button class="principal"></button>
     </form>
   </dialog>
 

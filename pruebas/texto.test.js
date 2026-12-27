@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { euros, leerPrecio, lineas, sumar } from '../js/texto.js';
+import { euros, importe, leerCantidad, leerCompartido, leerPrecio, lineas, precioDe, separar, sumar, sumarCantidad, verCantidad } from '../js/texto.js';
 
 test('cada línea es un artículo, sin viñetas ni números de orden', () => {
   assert.deepEqual(lineas('Leche\r\n\r\n - Pan\n• Huevos\n* Sal\n1. Arroz\n2) Café\n- [ ] Té\n[x] Miel\n✅Atún\n*Vino*\n-----\n'), [
@@ -32,4 +32,52 @@ test('el total no arrastra decimales raros', () => {
   assert.equal(euros(60).replace(/\s/g, ' '), '60 €');
   assert.equal(euros(1259.99).replace(/\s/g, ' '), '1.259,99 €');
   assert.equal(euros(59.9).replace(/\s/g, ' '), '59,90 €');
+});
+
+test('separa la cantidad de lo que se escribe', () => {
+  const casos = {
+    '2 leches': ['2', 'Leches'], '2x leche': ['2', 'Leche'], 'leche x2': ['2', 'leche'], 'Leche (3)': ['3', 'Leche'], '12 rollos de papel': ['12', 'Rollos de papel'],
+    '2 kg de naranjas': ['2 kg', 'Naranjas'], '500gr jamón': ['500 g', 'Jamón'], '1,5 l de caldo': ['1,5 l', 'Caldo'], '1.5 kilos de carne': ['1,5 kg', 'Carne'],
+    'medio kilo de gambas': ['½ kg', 'Gambas'], 'Una docena de huevos': ['1 docena', 'Huevos'], '2 latas de atún': ['2 latas', 'Atún'], '3 unidades de pan': ['3 unidades', 'Pan'],
+    '1 lechuga': ['', 'Lechuga'], '2 bolsas de basura': ['2', 'Bolsas de basura'], '2 bolsas de patatas': ['2 bolsas', 'Patatas'],
+  };
+  for (const [escrito, [cantidad, texto]] of Object.entries(casos)) assert.deepEqual(separar(escrito), { cantidad, texto }, escrito);
+});
+
+test('no toma por cantidad lo que es parte del nombre', () => {
+  for (const nombre of ['Leche', '7 Up', 'Champú 3 en 1', '3 en 1', 'Coca-Cola 2 l', '0 % grasa', '25 de diciembre', '100 Montaditos', 'Aceite 0,4', 'una pizza', '2']) {
+    assert.deepEqual(separar(nombre), { cantidad: '', texto: nombre }, nombre);
+  }
+});
+
+test('la cantidad se escribe siempre igual', () => {
+  const casos = { 2: '2', '2kilos': '2 kg', ' 1,50 KG ': '1,5 kg', '0.5 kg': '½ kg', 1: '', 0: '', '': '', '2 lata': '2 latas', '1 latas': '1 lata', 'un poco': 'un poco', '3 de las grandes': '3 de las grandes' };
+  for (const [escrita, bien] of Object.entries(casos)) assert.equal(leerCantidad(escrita), bien, escrita);
+  assert.deepEqual(['2', '2 kg', 'un poco'].map(verCantidad), ['×2', '2 kg', 'un poco']);
+});
+
+test('los botones − y + suben y bajan según la medida', () => {
+  const casos = { '': ['2', ''], 2: ['3', ''], 3: ['4', '2'], '1 kg': ['2 kg', '1 kg'], '½ kg': ['1,5 kg', '½ kg'], '200 g': ['300 g', '100 g'], '1 lata': ['2 latas', '1 lata'], 'un poco': ['un poco', 'un poco'] };
+  for (const [antes, [mas, menos]] of Object.entries(casos)) assert.deepEqual([sumarCantidad(antes, 1), sumarCantidad(antes, -1)], [mas, menos], antes);
+});
+
+test('el importe cuenta la cantidad, y se dice de qué es el precio', () => {
+  const casos = [['', 1.2, 'Precio (€)'], ['3', 3.6, 'Precio de cada uno (€)'], ['3 latas', 3.6, 'Precio de cada uno (€)'], ['1,5 kg', 1.8, 'Precio por kilo (€)'], ['½ l', 0.6, 'Precio por litro (€)'], ['500 g', 1.2, 'Precio (€)'], ['un poco', 1.2, 'Precio (€)']];
+  for (const [cantidad, total, rotulo] of casos) {
+    assert.equal(importe({ precio: 1.2, cantidad }), total, cantidad);
+    assert.equal(precioDe(cantidad), rotulo, cantidad);
+  }
+  assert.equal(importe({ precio: 0.1, cantidad: '3' }), 0.3);
+  assert.equal(importe({ precio: 5 }), 5);
+});
+
+test('de lo compartido se queda con el producto y su enlace', () => {
+  const url = 'https://tienda.es/p/1?x=2';
+  assert.deepEqual(leerCompartido({ titulo: 'Taladro GSR-12 : Amazon.es: Bricolaje', texto: url }), { texto: 'Taladro GSR-12', nota: url });
+  assert.deepEqual(leerCompartido({ titulo: 'Botas de lluvia | Zapatería', enlace: url }), { texto: 'Botas de lluvia', nota: url });
+  assert.deepEqual(leerCompartido({ texto: `Mira qué lámpara ${url}` }), { texto: 'Mira qué lámpara', nota: url });
+  assert.deepEqual(leerCompartido({ texto: url }), { texto: '', nota: url });
+  assert.deepEqual(leerCompartido({ texto: 'Comprar pan' }), { texto: 'Comprar pan', nota: '' });
+  assert.deepEqual(leerCompartido({}), { texto: '', nota: '' });
+  assert.deepEqual(leerCompartido({ texto: 'javascript:alert(1)' }).nota, '');
 });

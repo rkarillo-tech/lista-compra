@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { FUTURAS } from '../js/fusion.js';
-import { recordar, sugerir } from '../js/habituales.js';
+import { nombreConocido, recordar, recuerdo, sugerir } from '../js/habituales.js';
 
 const datos = {
   listas: { m: { nombre: 'Mercadona' }, f: { nombre: 'Farmacia' } },
@@ -74,4 +74,27 @@ test('se olvida lo más antiguo para que el archivo no crezca sin fin', () => {
   assert.equal(Object.keys(h).length, 500);
   assert.equal(h.id19, undefined);
   assert.ok(h.id20 && h.id519);
+});
+
+test('al volver a añadir algo, vuelve con su precio de esa tienda y su pasillo', () => {
+  const h = {};
+  recordar(h, 'a', { texto: 'Leche', lista: 'm', precio: 0.95, pasillo: 'bebidas', orden: 7 }, 1);
+  assert.deepEqual(recuerdo(h, 'm', 'leche'), { orden: 7, precio: 0.95, pasillo: 'bebidas' });
+  assert.deepEqual(recuerdo(h, 'f', 'leche'), { orden: undefined, precio: undefined, pasillo: 'bebidas' });
+  recordar(h, 'b', { texto: 'Leche', lista: 'm' }, 2); // Esta vez sin apuntar el precio: vale el último.
+  assert.equal(recuerdo(h, 'm', 'Leche').precio, 0.95);
+  recordar(h, 'c', { texto: 'Leche', lista: 'm', precio: 1.05 }, 3);
+  assert.equal(recuerdo(h, 'm', 'Leche').precio, 1.05);
+  assert.equal(Object.keys(h).length, 1);
+});
+
+test('«2 leches» es la «Leche» que ya se usa en esa lista', () => {
+  const datos = {
+    listas: {},
+    articulos: { a: { lista: 'm', texto: 'Leche' }, b: { lista: 'f', texto: 'Pan' }, c: { lista: 'm', texto: 'Leche sin lactosa' } },
+    habituales: { d: { lista: 'm', texto: 'Panes' }, e: { lista: 'm', texto: 'Pan' }, f: { lista: 'm', texto: 'Nuez' } },
+  };
+  const casos = { Leches: 'Leche', Pan: 'Pan', Panes: 'Panes', Nueces: 'Nuez', 'Leches con lactosa': 'Leches con lactosa', 'Leches sin lactosa': 'Leche sin lactosa', Tomates: 'Tomates' };
+  for (const [escrito, nombre] of Object.entries(casos)) assert.equal(nombreConocido(datos, 'm', escrito), nombre, escrito);
+  assert.equal(nombreConocido(datos, 'f', 'Leches'), 'Leches');
 });
