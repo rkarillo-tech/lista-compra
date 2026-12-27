@@ -193,6 +193,19 @@ main, main > section { flex: 1; display: flex; flex-direction: column; }
 .indice .nueva { color: var(--gris); }
 .indice .nueva:hover { color: var(--tinta); }
 
+.menu-hoy, .quien { width: 100%; max-width: 460px; margin-bottom: 24px; padding: 14px 16px; border-radius: 14px; background: var(--campo); }
+.menu-hoy { display: block; text-align: left; }
+.menu-hoy small { color: var(--gris); font-size: .9375rem; }
+.menu-hoy > small { font-weight: 600; }
+.menu-hoy > span, .menu-hoy > span > span { display: grid; }
+.menu-hoy > span > span { grid-template-columns: 5.25rem 1fr; align-items: baseline; margin-top: 4px; }
+.menu-hoy b { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.quien { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.quien label { font-weight: 600; }
+.quien label small { display: block; font-size: .9375rem; font-weight: 400; color: var(--gris); }
+.quien .icono { margin: -10px -12px 0 0; justify-self: end; font-size: 1.625rem; }
+.quien input { min-width: 0; padding: 0 14px; border: 0; border-radius: 10px; background: var(--papel); }
+
 /* Listas */
 
 .columnas { flex: 1; display: flex; flex-direction: column; }
@@ -279,9 +292,9 @@ main, main > section { flex: 1; display: flex; flex-direction: column; }
 
 .guia, .listo, .asa, .ordenando .ordenar, .ordenando .editar-lista, .ordenando .pendientes .editar { display: none; }
 .guia { padding: 4px 0 8px; }
-.ordenando .guia { display: block; }
-.ordenando .listo { display: inline-grid; }
-.ordenando .asa { display: grid; margin-right: -10px; color: var(--tinta); cursor: grab; touch-action: none; -webkit-touch-callout: none; }
+:is(.ordenando, .moviendo) .guia { display: block; }
+:is(.ordenando, .moviendo) .listo { display: inline-grid; }
+:is(.ordenando, .moviendo) .asa { display: grid; margin-right: -10px; color: var(--tinta); cursor: grab; touch-action: none; -webkit-touch-callout: none; }
 .ordenando .fila { user-select: none; -webkit-user-select: none; }
 .ordenando .pendientes label { pointer-events: none; }
 .ordenar { margin-right: -4px; }
@@ -419,10 +432,17 @@ img:not([src]) { visibility: hidden; }
 .momento h4 { padding: 11px 0; font-size: .9375rem; font-weight: 400; line-height: 1.45; color: var(--gris); }
 .momento > div { min-width: 0; }
 .momento .discreto { width: 100%; text-align: left; font-size: inherit; color: var(--gris); }
-.plato { border-radius: 8px; }
-.plato button { width: 100%; min-height: 44px; padding: 10px 0; text-align: left; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.plato { display: grid; grid-template-columns: 1fr auto; border-radius: 8px; }
+.plato .abrir { min-width: 0; min-height: 44px; padding: 10px 0; text-align: left; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
 .plato small { display: block; font-size: .875rem; font-weight: 400; color: var(--gris); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.plato p { margin-top: -8px; padding-bottom: 10px; font-size: .875rem; color: var(--gris); overflow-wrap: anywhere; white-space: pre-line; }
+.plato p { grid-column: 1; margin-top: -8px; padding-bottom: 10px; font-size: .875rem; color: var(--gris); overflow-wrap: anywhere; white-space: pre-line; }
+#mover-platos, #enviar-menu { padding: 0 8px; text-decoration: underline; text-decoration-color: var(--linea); text-underline-offset: 4px; }
+#enviar-menu { margin-right: -8px; }
+.moviendo .dia .cabecera .icono { visibility: hidden; }
+.moviendo :is(.abrir, .momento .discreto) { pointer-events: none; }
+.moviendo .momento .discreto { opacity: .5; }
+.moviendo .plato { user-select: none; -webkit-user-select: none; }
+.momento.destino { border-radius: 10px; box-shadow: 0 0 0 2px var(--color); background: color-mix(in srgb, var(--color) 18%, var(--papel)); }
 .pie { position: sticky; bottom: 0; margin-top: auto; padding: 12px 0 calc(12px + env(safe-area-inset-bottom)); background: var(--papel); }
 .pie .ancho { margin: 0; min-height: 48px; }
 
@@ -659,6 +679,7 @@ ol a { font-weight: 600; }
   .tarjetas { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 32px 24px; order: 1; padding-bottom: 24px; }
   #vista-futuras > :is(.nada, .resumen, .comprado) { order: 1; }
   #vista-menu { padding-top: 24px; }
+  #vista-menu h2 { flex: none; margin-right: 20px; }
   .semana { justify-content: flex-start; gap: 16px; }
   .semana p { min-width: 13rem; }
   .dias { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 20px 40px; align-items: start; margin-top: 12px; }

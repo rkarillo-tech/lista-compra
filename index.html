@@ -33,6 +33,13 @@
   <main hidden>
     <section id="vista-compra" aria-label="Inicio">
       <div class="inicio">
+        <form id="quien" class="quien" hidden>
+          <label for="mi-nombre">¿Cómo te llamas?<small>Así los demás sabrán quién añade cada cosa.</small></label>
+          <button type="button" class="icono" aria-label="Ahora no">×</button>
+          <input id="mi-nombre" name="nombre" maxlength="20" autocomplete="given-name" enterkeyhint="done" placeholder="Tu nombre">
+          <button class="principal">Guardar</button>
+        </form>
+        <button type="button" id="hoy" class="menu-hoy" hidden><small>Menú de hoy</small><span></span></button>
         <h1>¿Dónde compras?</h1>
         <nav id="indice" class="indice" aria-label="Tus listas">
           <ul></ul>
@@ -88,12 +95,16 @@
       <header class="encabezado">
         <button type="button" class="icono volver" aria-label="Volver a Inicio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 5.5L4.5 12l6.5 6.5"/></svg></button>
         <h2><span class="etiqueta">Menú</span></h2>
+        <button type="button" id="mover-platos" class="discreto">Mover</button>
+        <button type="button" id="enviar-menu" class="discreto" aria-label="Enviar el menú de la semana">Enviar</button>
+        <button type="button" class="principal listo">Listo</button>
       </header>
       <nav class="semana" aria-label="Semana">
         <button type="button" class="icono" id="semana-antes" aria-label="Semana anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></button>
         <p role="status"><b></b> <small></small></p>
         <button type="button" class="icono" id="semana-despues" aria-label="Semana siguiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg></button>
       </nav>
+      <p class="ayuda guia">Arrastra cada plato al día y al momento que quieras.</p>
       <p id="sin-menu" class="nada">Apunta qué vais a comer cada día. Si pones los ingredientes, después pasan a la compra todos juntos.</p>
       <button type="button" id="repetir-semana" class="boton">Repetir la semana anterior</button>
       <p id="semana-vacia" class="nada">No hay nada apuntado.</p>
@@ -332,6 +343,10 @@
       <button type="button" class="icono cerrar" aria-label="Cerrar">×</button>
     </header>
     <form id="f-ajustes">
+      <label class="campo">Tu nombre
+        <input name="nombre" maxlength="20" autocomplete="given-name" enterkeyhint="done" placeholder="Para que los demás sepan qué añades">
+      </label>
+      <p class="ayuda">Si usas la lista en varios aparatos, pon el mismo en todos: lo que añadas tú no te avisará.</p>
       <fieldset>
         <legend>Tema</legend>
         <div class="opciones">

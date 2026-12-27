@@ -53,6 +53,25 @@ export function fechasSemana(lunes) {
   return `${mesCorto(lunes) === mesCorto(domingo) ? numero(lunes) : desde} – ${hasta}`;
 }
 
+/** Lo de un día, junto por momentos y en su orden: [['Comida', 'Lentejas, ensalada'], …] */
+export const porMomento = (platos) =>
+  Object.keys(MOMENTOS)
+    .map((m) => [MOMENTOS[m], platos.filter((p) => momentoDe(p) === m).map((p) => p.texto).join(', ')])
+    .filter(([, textos]) => textos);
+
+/** La semana como texto, para mandarla por WhatsApp: allí lo que va entre asteriscos sale en negrita. De la de hoy, sin lo ya pasado. */
+export function textoMenu(platos, lunes, hoy = diaDe()) {
+  const deLaSemana = platos.filter((p) => lunesDe(p.dia) === lunes);
+  const porVenir = deLaSemana.filter((p) => p.dia >= hoy);
+  const valen = porVenir.length ? porVenir : deLaSemana;
+  const dias = semanaDe(lunes).map((dia) => {
+    const filas = porMomento(valen.filter((p) => p.dia === dia)).map(([momento, textos]) => `${momento}: ${textos}`);
+    const nombre = nombreDia(dia);
+    return filas.length && [`*${nombre[0].toUpperCase()}${nombre.slice(1)}*`, ...filas].join('\n');
+  });
+  return [`*Menú de la semana, ${fechasSemana(lunes)}*`, ...dias.filter(Boolean)].join('\n\n');
+}
+
 // --- Platos ---
 
 /**

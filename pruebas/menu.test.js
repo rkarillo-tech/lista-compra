@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { diaDe, fechasSemana, leerIngredientes, lunesDe, masDias, nombreDia, nombreSemana, porComprar, semanaDe, sugerirPlatos } from '../js/menu.js';
+import { diaDe, fechasSemana, leerIngredientes, lunesDe, masDias, nombreDia, nombreSemana, porComprar, porMomento, semanaDe, sugerirPlatos, textoMenu } from '../js/menu.js';
 
 test('los días se suman bien, también en cambio de año, de mes y de hora', () => {
   assert.equal(masDias('2026-12-31', 1), '2027-01-01');
@@ -71,4 +71,33 @@ test('sugiere platos de otras veces, sin repetir y con sus ingredientes', () => 
   assert.deepEqual(sugerirPlatos(menu, 'pat').map((p) => p.texto), ['Tortilla de patatas']);
   assert.deepEqual(sugerirPlatos(menu, '').map((p) => p.texto), ['Arroz con pollo', 'Tortilla de patatas', 'lentejas']);
   assert.deepEqual(sugerirPlatos(menu, 'zzz'), []);
+});
+
+const semana = [
+  { dia: '2026-12-28', momento: 'cena', texto: 'Sopa' },
+  { dia: '2026-12-28', momento: 'comida', texto: 'Lentejas' },
+  { dia: '2026-12-28', texto: 'Ensalada' },
+  { dia: '2026-12-30', momento: 'desayuno', texto: 'Churros' },
+  { dia: '2027-01-04', momento: 'cena', texto: 'De otra semana' },
+];
+
+test('lo de un día sale junto por momentos y en su orden', () => {
+  assert.deepEqual(porMomento(semana.slice(0, 3)), [['Comida', 'Lentejas, Ensalada'], ['Cena', 'Sopa']]);
+  assert.deepEqual(porMomento([]), []);
+});
+
+test('la semana como texto, para mandarla', () => {
+  assert.equal(textoMenu(semana, '2026-12-28', '2026-12-27'), `*Menú de la semana, 28 dic – 3 ene*
+
+*Lunes 28*
+Comida: Lentejas, Ensalada
+Cena: Sopa
+
+*Miércoles 30*
+Desayuno: Churros`);
+});
+
+test('de la semana de hoy no se manda lo ya pasado, salvo que no quede nada más', () => {
+  assert.ok(!textoMenu(semana, '2026-12-28', '2026-12-29').includes('Lentejas'));
+  assert.ok(textoMenu(semana, '2026-12-28', '2026-12-31').includes('Lentejas'));
 });

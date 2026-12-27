@@ -1,6 +1,6 @@
 // Datos en este dispositivo. Todo se guarda aquí primero; la sincronización va detrás.
 
-import { FUTURAS, esTienda, fusionar, iguales, limpiar, mismoRegistro, normal, novedades, unirPorNombre, vacio } from './fusion.js';
+import { FUTURAS, esTienda, firmar, fusionar, iguales, limpiar, mismoRegistro, normal, novedades, unirPorNombre, vacio } from './fusion.js';
 import { nombreConocido, recordar, recuerdo, sitioDe } from './habituales.js';
 import { masDias, semanaDe } from './menu.js';
 import { colocar, porOrden } from './orden.js';
@@ -15,6 +15,8 @@ const PLATOS = 500; // Los que se guardan: más de medio año. Al pasarse, se ol
 const inicial = () => ({ local: vacio(), base: vacio(), rev: null, repo: null, fotosPorBorrar: {}, nuevos: [] });
 
 let estado = cargar();
+let yo = () => ''; // Cómo se llama quien usa este dispositivo.
+export const firmarComo = (f) => (yo = f);
 const oyentes = new Set();
 
 function cargar() {
@@ -83,6 +85,7 @@ export const articulosDe = (lista) =>
 function cambiar(f) {
   const local = structuredClone(estado.local);
   f(local);
+  firmar(estado.local, local, estado.base, yo());
   guardar({ local });
   avisar(true);
 }
@@ -206,13 +209,11 @@ export const platos = () =>
     .map(([id, p]) => ({ id, ...p }))
     .sort((a, b) => (a.creado ?? 0) - (b.creado ?? 0) || (a.id < b.id ? -1 : 1));
 
-/** Sin `id`, es uno nuevo. `respaldo`: como estaba, por si alguien lo ha quitado mientras se editaba. */
-export function ponerPlato(id, campos, respaldo = {}) {
-  cambiar((d) => {
-    d.menu[id ?? nuevoId()] = limpiar({ creado: Date.now(), ...(d.menu[id] ?? respaldo), ...campos });
-    olvidarPlatos(d.menu);
-  });
-}
+/** Sin `id`, es uno nuevo. `respaldo`: como estaba, por si alguien lo ha quitado mientras se editaba. Devuelve cómo deshacerlo. */
+export const ponerPlato = (id, campos, respaldo = {}) => cambiarConVuelta((d) => {
+  d.menu[id ?? nuevoId()] = limpiar({ creado: Date.now(), ...(d.menu[id] ?? respaldo), ...campos });
+  olvidarPlatos(d.menu);
+});
 
 function olvidarPlatos(menu) {
   const deReciente = Object.keys(menu).sort((a, b) => (menu[a].dia < menu[b].dia ? 1 : -1));
@@ -334,8 +335,9 @@ export function unirConRemoto(remoto) {
 export function asentar(inicio, fusion, rev) {
   const local = fusionar(inicio, estado.local, fusion);
   const hayNovedades = !iguales(local, estado.local);
-  // Al unirse por primera vez llega la lista entera: ahí no hay nada que resaltar.
-  const deOtros = estado.rev === null ? [] : novedades(estado.local, local);
+  // Al unirse por primera vez llega la lista entera: ahí no hay nada que resaltar. Y lo que viene
+  // firmado con el mismo nombre lo ha hecho la misma persona, en otro de sus dispositivos.
+  const deOtros = estado.rev === null ? [] : novedades(estado.local, local).filter(({ de }) => !de || normal(de) !== normal(yo() ?? ''));
   const llegados = deOtros.filter((n) => n.nuevo && !n.plato).map((n) => n.id);
   const enTienda = (a) => a && !a.hecho && esTienda(local, a.lista);
   const nuevos = [...new Set([...estado.nuevos, ...llegados])].filter((id) => enTienda(local.articulos[id]));

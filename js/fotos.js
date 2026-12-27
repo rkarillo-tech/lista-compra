@@ -45,6 +45,14 @@ export async function reducir(archivo) {
   );
 }
 
+/** La que ha llegado desde otra aplicación con «Compartir», que sw.js ha dejado apartada. Solo se recoge una vez. */
+export async function recogerCompartida() {
+  const cache = await caches.open('compra-compartido');
+  const foto = await cache.match('foto');
+  await cache.delete('foto');
+  return foto?.blob();
+}
+
 export const guardar = (id, blob) => escribir(id, { blob, pendiente: true });
 
 export const enlaceListo = (id) => enlaces.get(id);

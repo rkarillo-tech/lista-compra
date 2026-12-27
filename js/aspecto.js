@@ -1,9 +1,9 @@
-// Ajustes de este dispositivo: no se comparten con nadie.
+// Ajustes de este dispositivo. Solo se comparte el nombre, que va en lo que se añade.
 // No es un módulo a propósito: se carga antes de pintar la página, para que no se vea un instante con otro tema.
 
 (() => {
   const CLAVE = 'compra:ajustes';
-  const INICIALES = { tema: 'auto', color: 'amarillo', cabecera: '', letra: 'normal', pantalla: true };
+  const INICIALES = { tema: 'auto', color: 'amarillo', cabecera: '', letra: 'normal', pantalla: true, nombre: null }; // nombre: null si aún no se ha preguntado.
   const oscuro = matchMedia('(prefers-color-scheme: dark)');
 
   function leer() {

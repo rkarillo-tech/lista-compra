@@ -4,7 +4,7 @@ import * as almacen from './almacen.js';
 import * as fotos from './fotos.js';
 import { FUTURAS, esFutura, esTienda, fotosDe, normal } from './fusion.js';
 import { enSingular, nombreConocido, sugerir } from './habituales.js';
-import { MOMENTOS, diaDe, fechasSemana, leerIngredientes, lunesDe, masDias, momentoDe, nombreDia, nombreSemana, porComprar, semanaDe, sugerirPlatos } from './menu.js';
+import { MOMENTOS, diaDe, fechasSemana, leerIngredientes, lunesDe, masDias, momentoDe, nombreDia, nombreSemana, porComprar, porMomento, semanaDe, sugerirPlatos, textoMenu } from './menu.js';
 import { mantenerEncendida } from './pantalla.js';
 import { PASILLOS, adivinar, agrupar, enOrden } from './pasillos.js';
 import * as sincro from './sincro.js';
@@ -82,7 +82,7 @@ function irAInicio() {
 
 function mostrar({ vista, lista }) {
   if (ui.lista && ui.lista !== lista) almacen.darPorVisto(ui.lista); // Al salir de una lista ya se ha visto lo nuevo.
-  Object.assign(ui, { vista, lista, ordenando: null, semana: null });
+  Object.assign(ui, { vista, lista, ordenando: null, moviendo: false, semana: null });
   revisarPantalla();
   pintar();
   scrollTo(0, 0);
@@ -167,6 +167,7 @@ function pintar() {
   pintarColumnas(listas);
   pintarFuturas();
   pintarMenu();
+  pintarHoy();
   pintarDeOtros();
   if (dCompra.open) pintarCompra();
   if (dAjustes.open) pintarColores();
@@ -301,7 +302,7 @@ function fila(a) {
         a.cantidad && el('b', null, verCantidad(a.cantidad)), a.precio !== undefined && el('small', null, euros(importe(a))))),
     el('button', { type: 'button', className: 'icono editar', 'aria-label': `Editar ${a.texto}`, onclick: () => abrirArticulo(a) },
       a.foto ? imagen(a.foto) : lapiz()),
-    !a.hecho && asa(a.texto, almacen.mover));
+    !a.hecho && asaDeLista(a.texto, almacen.mover));
   li.dataset.id = a.id;
   return li;
 }
@@ -309,19 +310,20 @@ function fila(a) {
 /** Para ordenar los pasillos de una tienda. */
 function filaPasillo(id, lista) {
   const li = el('li', { className: 'fila' }, el('span', { className: 'nombre' }, PASILLOS[id]),
-    asa(PASILLOS[id], (cual, anterior) => almacen.moverPasillo(lista, cual, anterior)));
+    asaDeLista(PASILLOS[id], (cual, anterior) => almacen.moverPasillo(lista, cual, anterior)));
   li.dataset.id = id;
   return li;
 }
 
-/** Lo que se agarra para mover una fila. Al soltarla se llama a `mover` con su id y el de la que queda encima. */
-function asa(nombre, mover) {
-  const boton = el('button', { type: 'button', className: 'icono asa', 'aria-label': `Mover ${nombre}`,
-    onpointerdown: (e) => arrastrar(e, boton.parentElement, mover),
-    onkeydown: (e) => moverConTeclas(e, boton.parentElement, mover),
+/** Lo que se agarra para mover aquello en lo que está. */
+const asa = (nombre, alAgarrar, alTeclear) =>
+  el('button', { type: 'button', className: 'icono asa', 'aria-label': `Mover ${nombre}`,
+    onpointerdown: (e) => !e.button && !arrastrando && alAgarrar(e, e.currentTarget.parentElement),
+    onkeydown: (e) => alTeclear(e, e.currentTarget.parentElement),
     oncontextmenu: (e) => e.preventDefault() }, dibujo('#asa'));
-  return boton;
-}
+
+/** Al soltar la fila se llama a `mover` con su id y el de la que queda encima. */
+const asaDeLista = (nombre, mover) => asa(nombre, (e, li) => arrastrar(e, li, mover), (e, li) => moverConTeclas(e, li, mover));
 
 function pintarFuturas() {
   const { id, nombre, color } = futuraElegida();
@@ -429,22 +431,45 @@ function ordenar(id) {
 
 let arrastrando = false;
 
+/** Sigue al dedo desde que agarra `nodo` hasta que lo suelta. Cerca de los bordes, la página se desplaza sola. */
+function seguirDedo(e, nodo, mover, soltar) {
+  e.preventDefault();
+  const agarrado = e.currentTarget;
+  let { clientX: x, clientY: y } = e;
+  let cuadro;
+  const desplazar = () => {
+    const paso = y < 170 ? -8 : y > innerHeight - 130 ? 8 : 0;
+    if (paso) {
+      scrollBy(0, paso);
+      mover(x, y);
+    }
+    cuadro = requestAnimationFrame(desplazar);
+  };
+  arrastrando = true;
+  nodo.classList.add('arrastrada');
+  agarrado.setPointerCapture(e.pointerId);
+  agarrado.onpointermove = (ev) => {
+    ({ clientX: x, clientY: y } = ev);
+    mover(x, y);
+  };
+  agarrado.onlostpointercapture = () => { // Llega siempre: al levantar el dedo o si algo lo interrumpe.
+    cancelAnimationFrame(cuadro);
+    agarrado.onpointermove = agarrado.onlostpointercapture = null;
+    nodo.classList.remove('arrastrada');
+    arrastrando = false;
+    soltar();
+  };
+  cuadro = requestAnimationFrame(desplazar);
+}
+
 // El artículo sigue al dedo y son los demás los que cambian de sitio: si se moviera él en la
 // página, el navegador dejaría de avisar de por dónde va el dedo.
 function arrastrar(e, li, mover) {
-  if (e.button || arrastrando) return;
-  e.preventDefault();
   const ul = li.parentElement;
-  const asa = e.currentTarget;
   const agarre = e.clientY - li.getBoundingClientRect().top;
   const alEmpezar = li.previousElementSibling;
-  let y = e.clientY;
-  let cuadro;
-  arrastrando = true;
-  li.classList.add('arrastrada');
-  asa.setPointerCapture(e.pointerId);
 
-  const recolocar = () => {
+  const recolocar = (x, y) => {
     const dedo = y - agarre - ul.getBoundingClientRect().top + ul.offsetTop;
     const mitad = (otro) => otro.offsetTop + otro.offsetHeight / 2;
     // Cambian de sitio en cuanto el borde del que se mueve pasa de la mitad del otro.
@@ -453,31 +478,13 @@ function arrastrar(e, li, mover) {
     const arriba = Math.max(ul.offsetTop, Math.min(dedo, ul.offsetTop + ul.offsetHeight - li.offsetHeight));
     li.style.transform = `translateY(${arriba - li.offsetTop}px)`;
   };
-  // Cerca de los bordes, la lista se desplaza sola.
-  const desplazar = () => {
-    const paso = y < 170 ? -8 : y > innerHeight - 130 ? 8 : 0;
-    if (paso) {
-      scrollBy(0, paso);
-      recolocar();
-    }
-    cuadro = requestAnimationFrame(desplazar);
-  };
   const soltar = () => {
-    cancelAnimationFrame(cuadro);
-    asa.onpointermove = asa.onlostpointercapture = null;
-    li.classList.remove('arrastrada');
     li.style.transform = '';
-    arrastrando = false;
     firmas.delete(ul); // Lo que se ve ya no es lo último pintado.
     if (li.previousElementSibling === alEmpezar) pintar();
     else mover(li.dataset.id, li.previousElementSibling?.dataset.id ?? null);
   };
-  asa.onpointermove = (ev) => {
-    y = ev.clientY;
-    recolocar();
-  };
-  asa.onlostpointercapture = soltar; // Llega siempre: al levantar el dedo o si algo lo interrumpe.
-  cuadro = requestAnimationFrame(desplazar);
+  seguirDedo(e, li, recolocar, soltar);
 }
 
 function saltar(nodo, cambio) {
@@ -557,13 +564,13 @@ const aviso = $('#aviso');
 let relojAviso;
 let hayVersionNueva = false;
 
-function avisar(texto, deshacer) {
-  aviso.replaceChildren(texto, deshacer
-    ? el('button', { type: 'button', onclick: () => { quitarAviso(); deshacer(); } }, 'Deshacer')
+function avisar(texto, hacer, boton = 'Deshacer') {
+  aviso.replaceChildren(texto, hacer
+    ? el('button', { type: 'button', onclick: () => { quitarAviso(); hacer(); } }, boton)
     : '');
   aviso.hidden = false;
   clearTimeout(relojAviso);
-  relojAviso = setTimeout(quitarAviso, deshacer ? 7000 : 3000);
+  relojAviso = setTimeout(quitarAviso, hacer ? 7000 : 3000);
 }
 
 function quitarAviso() {
@@ -603,24 +610,25 @@ function apuntarDeOtros(cambios) {
   };
   const ahora = cambios.filter(interesa);
   if (!ahora.length) return;
-  const sigueNuevo = new Set(porVer.filter((n) => n.nuevo).map((n) => n.id)); // Si se añade y luego se cambia, aquí sigue siendo nuevo.
+  const antes = new Map(porVer.map((n) => [n.id, n]));
   const ids = new Set(ahora.map((n) => n.id));
-  porVer = [...porVer.filter((n) => !ids.has(n.id)), ...ahora.map((n) => ({ ...n, nuevo: n.nuevo || sigueNuevo.has(n.id) }))];
+  // Si se añade y luego se cambia, aquí sigue siendo nuevo, y de quien lo añadió.
+  porVer = [...porVer.filter((n) => !ids.has(n.id)), ...ahora.map((n) => (!n.nuevo && antes.get(n.id)?.nuevo ? antes.get(n.id) : n))];
   firmas.delete(deOtros);
   deOtros.hidden = true; // Al volver a enseñarse, se mueve: así se nota que hay algo más.
 }
 
-/** Lo que está por ver, junto por sitio y empezando por donde se está. Lo que entretanto se ha comprado o quitado ya no sale. */
+/** Lo que está por ver, junto por sitio y persona, y empezando por donde se está. Lo que entretanto se ha comprado o quitado ya no sale. */
 function gruposDeOtros() {
   const { articulos, menu, listas } = almacen.datos();
   porVer = porVer.filter(({ id, plato }) => (plato ? menu[id] : articulos[id] && !articulos[id].hecho));
   const grupos = new Map();
-  for (const { id, nuevo, plato } of porVer) {
+  for (const { id, nuevo, plato, de } of porVer) {
     const donde = plato ? 'menu' : articulos[id].lista;
-    const clave = `${donde} ${nuevo}`;
+    const clave = `${donde} ${nuevo} ${de ?? ''}`;
     if (!grupos.has(clave)) {
       const sitio = plato ? (nuevo ? 'l menú' : ' el menú') : ` ${almacen.buscarLista(donde)?.nombre}`;
-      grupos.set(clave, { donde, nuevo, titulo: `Han ${nuevo ? 'añadido a' : 'cambiado en'}${sitio}`, color: listas[donde]?.color ?? '', cosas: [] });
+      grupos.set(clave, { donde, nuevo, titulo: `${de ? `${de.slice(0, 20)} ha` : 'Han'} ${nuevo ? 'añadido a' : 'cambiado en'}${sitio}`, color: listas[donde]?.color ?? '', cosas: [] });
     }
     const { texto, cantidad, nota, dia, momento } = plato ? menu[id] : articulos[id];
     grupos.get(clave).cosas.push({ id, texto, cantidad, detalle: plato ? `${nombreDia(dia)}, ${MOMENTOS[momentoDe({ momento })].toLowerCase()}` : nota });
@@ -724,10 +732,13 @@ function mostrarFoto(url, hay = Boolean(url)) {
   $('#texto-foto').textContent = hay ? 'Cambiar foto' : 'Elegir foto';
 }
 
-async function elegirFoto(campo) {
+function elegirFoto(campo) {
   const [archivo] = campo.files;
   campo.value = '';
-  if (!archivo) return null;
+  return archivo ? reducirFoto(archivo) : null;
+}
+
+async function reducirFoto(archivo) {
   try {
     return await fotos.reducir(archivo);
   } catch {
@@ -750,12 +761,27 @@ $('#hacer-foto').onchange = $('#elegir-foto').onchange = async (e) => {
 
 $('#camara-futura').onchange = $('#foto-futura').onchange = async (e) => {
   const blob = await elegirFoto(e.target);
-  if (!blob) return;
+  if (blob) anadirFutura(blob);
+};
+
+function anadirFutura(blob) {
   const campo = $('#anadir-futura').elements.texto;
   abrirArticulo({ lista: futuraElegida().id, texto: campo.value });
   campo.value = '';
   ponerFotoNueva(blob);
-};
+}
+
+/** En un ordenador, «Copiar imagen» en cualquier web y pegarla en Futuras o en la ventana de un artículo. */
+addEventListener('paste', async (e) => {
+  const imagen = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith('image/'));
+  if (!imagen || e.clipboardData.getData('text/plain').trim()) return; // Un texto copiado de Word trae también su imagen.
+  const enFuturas = () => ui.vista === 'futuras' && !$('dialog[open]');
+  if (!dArticulo.open && !enFuturas()) return;
+  e.preventDefault();
+  const blob = await reducirFoto(imagen);
+  if (blob && dArticulo.open) ponerFotoNueva(blob);
+  else if (blob && enFuturas()) anadirFutura(blob);
+});
 
 $('#quitar-foto').onclick = () => {
   Object.assign(editando, { fotoNueva: null, sinFoto: true });
@@ -984,23 +1010,33 @@ function pintarMenu() {
   $('.semana small').textContent = fechasSemana(lunes);
   $('#sin-menu').hidden = platos.length > 0;
   $('#repetir-semana').hidden = deLaSemana(lunes).length > 0 || deLaSemana(masDias(lunes, -7)).length === 0 || masDias(lunes, 6) < hoy;
-  const dias = semanaDe(lunes).map((dia) => ({ dia, esHoy: dia === hoy, pasado: dia < hoy, platos: platos.filter((p) => p.dia === dia) }));
+  const hay = deLaSemana(lunes).length > 0;
+  ui.moviendo &&= hay;
+  $('#vista-menu').classList.toggle('moviendo', ui.moviendo);
+  $('#mover-platos').hidden = $('#enviar-menu').hidden = !hay || ui.moviendo;
+  // Al mover platos, un desayuno tiene que poder ir a cualquier día.
+  const usados = ui.moviendo ? deLaSemana(lunes).map(momentoDe) : [];
+  const dias = semanaDe(lunes).map((dia) => {
+    const suyos = platos.filter((p) => p.dia === dia);
+    const pasado = dia < hoy;
+    const momentos = Object.keys(MOMENTOS).filter((m) => suyos.some((p) => momentoDe(p) === m) || (!pasado && (FIJOS.includes(m) || usados.includes(m))));
+    return { dia, esHoy: dia === hoy, pasado, platos: suyos, momentos };
+  });
   rellenar($('#dias'), dias.filter((d) => !d.pasado || d.platos.length), diaDelMenu); // De los días pasados, solo los que tienen algo.
   $('#semana-vacia').hidden = $('#dias').childElementCount > 0;
 
   const conIngredientes = platosPorComprar();
   const cuantos = porComprar(conIngredientes).faltan.length;
-  $('.pie').hidden = conIngredientes.length === 0;
+  $('.pie').hidden = conIngredientes.length === 0 || ui.moviendo;
   $('#pasar').className = `ancho ${cuantos ? 'principal' : 'boton'}`;
   $('#pasar').textContent = !cuantos ? 'Ingredientes ya repasados' : `Pasar ${cuantos === 1 ? '1 ingrediente' : `${cuantos} ingredientes`} a la compra`;
 }
 
-function diaDelMenu({ dia, esHoy, pasado, platos }) {
+function diaDelMenu({ dia, esHoy, pasado, platos, momentos }) {
   const nombre = nombreDia(dia);
   const hueco = (momento) => {
     const suyos = platos.filter((p) => momentoDe(p) === momento);
-    if (!suyos.length && (pasado || !FIJOS.includes(momento))) return null;
-    return el('div', { className: 'momento' }, el('h4', null, MOMENTOS[momento]),
+    return el('div', { className: 'momento', 'data-dia': dia, 'data-momento': momento }, el('h4', null, MOMENTOS[momento]),
       el('div', null, ...suyos.map(plato), !suyos.length && el('button', { type: 'button', className: 'discreto', 'aria-label': `Añadir ${momento} del ${nombre}`,
         onclick: () => abrirPlato({ dia, momento }) }, 'Añadir')));
   };
@@ -1008,7 +1044,7 @@ function diaDelMenu({ dia, esHoy, pasado, platos }) {
     el('div', { className: 'cabecera' }, el('h3', null, nombre, esHoy && el('small', null, 'Hoy')),
       el('button', { type: 'button', className: 'icono', 'aria-label': `Añadir otro plato al ${nombre}`,
         onclick: () => abrirPlato({ dia, momento: FIJOS.find((m) => !platos.some((p) => momentoDe(p) === m)) ?? 'comida' }) }, '+')),
-    ...Object.keys(MOMENTOS).map(hueco));
+    ...momentos.map(hueco));
   li.dataset.id = dia;
   return li;
 }
@@ -1016,11 +1052,82 @@ function diaDelMenu({ dia, esHoy, pasado, platos }) {
 function plato(p) {
   const ingredientes = leerIngredientes(p.ingredientes).map((i) => i.texto).join(', ');
   const nodo = el('div', { className: 'plato' },
-    el('button', { type: 'button', onclick: () => abrirPlato(p) }, p.texto, ingredientes && el('small', null, ingredientes)),
+    el('button', { type: 'button', className: 'abrir', onclick: () => abrirPlato(p) }, p.texto, ingredientes && el('small', null, ingredientes)),
+    asa(p.texto, (e, donde) => arrastrarPlato(e, donde, p), (e, donde) => moverPlatoConTeclas(e, donde, p)),
     p.nota && el('p', null, ...conEnlaces(p.nota)));
   nodo.dataset.id = p.id;
   return nodo;
 }
+
+// --- Mover platos ---
+
+function moverPlatos(si) {
+  ui.moviendo = si;
+  pintar();
+  $(si ? '#vista-menu .listo' : '#mover-platos').focus({ preventScroll: true });
+}
+
+function moverPlato({ id, ...antes }, { dia, momento }) {
+  const cambios = { ...(dia !== antes.dia && { dia }), ...(momento !== momentoDe(antes) && { momento }) };
+  avisar(`${antes.texto}: ${nombreDia(dia)}, ${MOMENTOS[momento].toLowerCase()}`, almacen.ponerPlato(id, cambios, antes));
+}
+
+/** Va detrás del dedo, sin salirse de los días, y se marca el momento donde quedaría. */
+function arrastrarPlato(e, nodo, plato) {
+  const momentos = [...document.querySelectorAll('#dias .momento')];
+  const propio = nodo.closest('.momento');
+  const { clientX, clientY } = e;
+  const alEmpezar = scrollY;
+  const [caja, suyo] = [$('#dias'), nodo].map((n) => n.getBoundingClientRect());
+  const entre = (minimo, valor, maximo) => Math.max(minimo, Math.min(valor, maximo));
+  let destino = propio;
+  propio.classList.add('destino');
+  seguirDedo(e, nodo, (x, y) => {
+    const dx = entre(caja.left - suyo.left, x - clientX, caja.right - suyo.right);
+    const dy = entre(caja.top - suyo.top, y - clientY + scrollY - alEmpezar, caja.bottom - suyo.bottom);
+    nodo.style.transform = `translate(${dx}px, ${dy}px)`;
+    const lejos = (momento) => {
+      const r = momento.getBoundingClientRect();
+      return Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+    };
+    destino.classList.remove('destino');
+    destino = momentos.reduce((a, b) => (lejos(b) < lejos(a) ? b : a));
+    destino.classList.add('destino');
+  }, () => {
+    destino.classList.remove('destino');
+    if (destino !== propio) return moverPlato(plato, destino.dataset); // Desde donde se ha soltado se desliza a su sitio.
+    nodo.animate([{ transform: nodo.style.transform || 'none' }, { transform: 'none' }], { duration: 150, easing: 'ease-out' });
+    nodo.style.transform = '';
+    pintar();
+  });
+}
+
+function moverPlatoConTeclas(e, nodo, plato) {
+  const paso = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+  if (!paso) return;
+  e.preventDefault();
+  const momentos = [...document.querySelectorAll('#dias .momento')];
+  const destino = momentos[momentos.indexOf(nodo.closest('.momento')) + paso];
+  if (destino) moverPlato(plato, destino.dataset);
+}
+
+$('#mover-platos').onclick = () => moverPlatos(true);
+$('#vista-menu .listo').onclick = () => moverPlatos(false);
+
+$('#enviar-menu').onclick = async () => {
+  const copiado = await mandar({ text: textoMenu(almacen.platos(), ui.semana ?? lunesDe(diaDe())) });
+  if (copiado) avisar('Menú copiado: pégalo donde quieras', () => open('https://web.whatsapp.com/', '_blank', 'noopener'), 'Abrir WhatsApp');
+  else if (copiado === false) avisar('No se ha podido copiar');
+};
+
+/** Lo de hoy, a la vista en Inicio. */
+function pintarHoy() {
+  const hoy = diaDe();
+  const deHoy = porMomento(almacen.platos().filter((p) => p.dia === hoy));
+  $('#hoy').hidden = deHoy.length === 0;
+  rellenar($('#hoy > span'), deHoy, ([momento, textos]) => el('span', null, el('small', null, momento), el('b', null, textos)));
+}
+$('#hoy').onclick = () => ver({ vista: 'menu', lista: null });
 
 function irAHoy() {
   const hoy = $('.dia.hoy');
@@ -1206,6 +1313,7 @@ function pintarEstado() {
   $('#compartir').hidden = !boton.hidden; // Los dos abren la misma ventana.
   $('span', boton).textContent = tipo === 'error' ? 'No se comparte' : 'Sin conexión';
   boton.classList.toggle('error', tipo === 'error');
+  pintarQuien();
 
   $('#error-sincro').hidden = tipo !== 'error';
   $('#error-sincro').textContent = mensaje ?? '';
@@ -1219,6 +1327,24 @@ function pintarEstado() {
     error: `Conectada a ${repo}.`,
   }[tipo] ?? '';
 }
+
+/** Al compartir la lista, se pregunta una vez cómo se llama quien usa este dispositivo. Luego está en Ajustes. */
+const fQuien = $('#quien');
+const pintarQuien = () => (fQuien.hidden = sincro.leerEstado().tipo === 'local' || ajustes.leer().nombre !== null);
+
+function ponerNombre(nombre) {
+  ajustes.cambiar({ nombre });
+  pintarQuien();
+}
+
+fQuien.onsubmit = (e) => {
+  e.preventDefault();
+  const nombre = fQuien.elements.nombre.value.trim();
+  if (!nombre) return fQuien.elements.nombre.focus();
+  ponerNombre(nombre);
+  avisar(`Hola, ${nombre}. Puedes cambiarlo en Ajustes`);
+};
+$('.icono', fQuien).onclick = () => ponerNombre('');
 
 function abrirCompartir(abierto) {
   const { repo, revisarLlave } = sincro.leerEstado();
@@ -1278,21 +1404,22 @@ $('#f-invitacion').onsubmit = async (e) => {
   }
 };
 
-$('#invitar').onclick = async () => {
-  const url = sincro.enlaceInvitacion();
+/** Con el «Compartir» del móvil y, donde no lo hay, copiándolo: solo entonces devuelve si se ha podido. */
+async function mandar(datos) {
   if (navigator.share && matchMedia('(pointer: coarse)').matches) {
     try {
-      return await navigator.share({ title: 'Lista de la compra', text: 'Únete a la lista de la compra:', url });
+      return await navigator.share(datos);
     } catch (e) {
       if (e.name === 'AbortError') return;
     }
   }
-  try {
-    await navigator.clipboard.writeText(url);
-    $('#invitar').textContent = 'Enlace copiado';
-  } catch {
-    $('#invitar').textContent = 'No se ha podido copiar';
-  }
+  return navigator.clipboard.writeText(datos.url ?? datos.text).then(() => true, () => false);
+}
+
+$('#invitar').onclick = async () => {
+  const copiado = await mandar({ title: 'Lista de la compra', text: 'Únete a la lista de la compra:', url: sincro.enlaceInvitacion() });
+  if (copiado === undefined) return;
+  $('#invitar').textContent = copiado ? 'Enlace copiado' : 'No se ha podido copiar';
   setTimeout(() => ($('#invitar').textContent = 'Enviar invitación'), 2500);
 };
 
@@ -1330,15 +1457,22 @@ $('form', dUnirse).onsubmit = async (e) => {
 };
 
 // --- Producto enviado desde otra aplicación, con su «Compartir» ---
-// Android abre la aplicación con los datos en la dirección, como dice manifest.webmanifest.
+// Android se lo manda a sw.js, como dice manifest.webmanifest, y de ahí llega en la dirección. Hasta que el
+// móvil se entera de una versión nueva, aún puede venir directamente, sin foto.
 
-function mirarCompartido() {
-  const datos = Object.fromEntries(new URLSearchParams(location.search));
+async function mirarCompartido() {
+  const { fotos: cuantas = 0, ...datos } = Object.fromEntries(new URLSearchParams(location.search));
   const { texto, nota } = leerCompartido(datos);
-  if (!texto && !nota) return;
+  if (!texto && !nota && !cuantas) return;
   history.replaceState(history.state, '', location.pathname);
   ver({ vista: 'futuras', lista: null });
   abrirArticulo({ lista: futuraElegida().id, texto, nota });
+  if (!cuantas) return;
+  const foto = await fotos.recogerCompartida().catch(() => null);
+  const blob = await reducirFoto(foto);
+  if (!blob || !dArticulo.open) return;
+  ponerFotoNueva(blob);
+  if (cuantas > 1) avisar('De varias fotos solo llega la primera');
 }
 
 // --- Ajustes ---
@@ -1347,8 +1481,9 @@ const dAjustes = $('#d-ajustes');
 const fAjustes = $('#f-ajustes');
 
 function abrirAjustes() {
-  const { tema, letra, pantalla } = ajustes.leer();
+  const { tema, letra, pantalla, nombre } = ajustes.leer();
   const campos = fAjustes.elements;
+  campos.nombre.value = nombre ?? '';
   campos.tema.value = tema;
   campos.letra.value = letra;
   campos.pantalla.checked = pantalla;
@@ -1359,12 +1494,16 @@ function abrirAjustes() {
 }
 
 fAjustes.onchange = ({ target }) => {
-  if (target.closest('.colores')) return; // Cada paleta se ocupa de lo suyo.
+  if (target.closest('.colores') || target.name === 'nombre') return; // Cada paleta y el nombre se ocupan de lo suyo.
   ajustes.cambiar({ [target.name]: target.type === 'checkbox' ? target.checked : target.value });
   revisarPantalla();
   if (target.name === 'letra') target.closest('fieldset').scrollIntoView({ block: 'nearest' }); // Al crecer todo, se iría de la vista.
 };
-fAjustes.onsubmit = (e) => e.preventDefault();
+fAjustes.elements.nombre.oninput = ({ target }) => ponerNombre(target.value.trim());
+fAjustes.onsubmit = (e) => {
+  e.preventDefault();
+  document.activeElement.blur(); // Que se cierre el teclado.
+};
 
 /** Todo lo que puede llevar color, en un solo sitio: se toca una fila y se elige. */
 const filasDeColor = new Map();
@@ -1465,6 +1604,7 @@ for (const dialogo of document.querySelectorAll('dialog')) {
   dialogo.addEventListener('click', (e) => empezo && fuera(e) && dialogo.close());
 }
 
+almacen.firmarComo(() => ajustes.leer().nombre);
 almacen.alCambiar(({ deOtros: cambios }) => {
   apuntarDeOtros(cambios);
   pintar();

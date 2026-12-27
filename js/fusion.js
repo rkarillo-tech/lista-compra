@@ -52,6 +52,7 @@ export function leerArchivo(texto) {
       nota: cadena(a.nota),
       cantidad: cadena(a.cantidad),
       pasillo: cadena(a.pasillo),
+      ...firma(a),
       foto: idValido(a.foto) ? a.foto : '',
       orden: numero(a.orden),
       precio: numero(a.precio),
@@ -71,6 +72,7 @@ export function leerArchivo(texto) {
       datos.menu[id] = limpiar({
         ...p,
         creado: Number(p.creado) || 0,
+        ...firma(p),
         ...Object.fromEntries(['momento', 'ingredientes', 'repasado', 'nota'].map((c) => [c, cadena(p[c])])),
       });
     }
@@ -148,6 +150,9 @@ function fusionarCampos(base, local, remoto) {
   for (const campo of new Set([...Object.keys(remoto), ...Object.keys(local)])) {
     salida[campo] = local[campo] === base[campo] ? remoto[campo] : local[campo];
   }
+  // La firma es una sola cosa: el nombre va siempre con su momento.
+  const { de, tocado } = local.tocado === base.tocado ? remoto : local;
+  Object.assign(salida, { de, tocado });
   return limpiar(salida);
 }
 
@@ -189,25 +194,41 @@ export function unirPorNombre(local, remoto) {
 }
 
 /**
- * Lo que ha hecho otra persona y conviene que se vea: [{ id, nuevo, plato }].
+ * Lo que ha hecho otra persona y conviene que se vea: [{ id, nuevo, plato, de }].
+ * `de` es quién lo ha hecho, si se sabe: solo vale si se ha firmado con este cambio, y no con uno anterior.
  * Es `nuevo` lo que hay que comprar y antes no: añadido, movido o desmarcado. Lo demás ha cambiado de
  * nombre, cantidad o nota. Marcar algo como comprado o quitarlo no cuenta: al comprar a medias, sería continuo.
  */
 export function novedades(antes, despues) {
   const cambia = (viejo, nuevo, campos) => campos.some((c) => viejo[c] !== nuevo[c]);
   const salida = [];
+  const apuntar = (id, nuevo, plato, viejo, { de, tocado }) =>
+    salida.push({ id, nuevo, plato, ...(de && tocado !== viejo?.tocado && { de }) });
   for (const [id, a] of Object.entries(despues.articulos)) {
     const viejo = antes.articulos[id];
     if (a.hecho || despues.listas[a.lista]?.modelo) continue;
-    if (!viejo || viejo.hecho || viejo.lista !== a.lista) salida.push({ id, nuevo: true, plato: false });
-    else if (cambia(viejo, a, ['texto', 'cantidad', 'nota'])) salida.push({ id, nuevo: false, plato: false });
+    if (!viejo || viejo.hecho || viejo.lista !== a.lista) apuntar(id, true, false, viejo, a);
+    else if (cambia(viejo, a, ['texto', 'cantidad', 'nota'])) apuntar(id, false, false, viejo, a);
   }
   for (const [id, p] of Object.entries(despues.menu)) {
     const viejo = antes.menu[id];
-    if (!viejo) salida.push({ id, nuevo: true, plato: true });
-    else if (cambia(viejo, p, ['texto', 'dia', 'momento', 'ingredientes', 'nota'])) salida.push({ id, nuevo: false, plato: true });
+    if (!viejo) apuntar(id, true, true, viejo, p);
+    else if (cambia(viejo, p, ['texto', 'dia', 'momento', 'ingredientes', 'nota'])) apuntar(id, false, true, viejo, p);
   }
   return salida;
+}
+
+/**
+ * Apunta quién ha hecho lo que los demás van a ver como novedad: `de`, su nombre, y `tocado`, cuándo.
+ * Sin nombre se quita lo que hubiera, para que no parezca que lo ha hecho otro.
+ */
+export function firmar(antes, despues, base, nombre, ahora = Date.now()) {
+  for (const { id, plato } of novedades(antes, despues)) {
+    const mapa = plato ? 'menu' : 'articulos';
+    const registro = despues[mapa][id];
+    if (base[mapa][id] && mismoRegistro(base[mapa][id], registro)) continue; // Se ha deshecho antes de enviarlo.
+    despues[mapa][id] = limpiar({ ...registro, de: nombre, tocado: nombre && ahora });
+  }
 }
 
 export const fotosDe = (datos) =>
@@ -216,6 +237,7 @@ export const fotosDe = (datos) =>
 export const normal = (texto) => texto.trim().toLocaleLowerCase('es');
 
 const numero = (v) => (Number.isFinite(v) && v >= 0 ? v : undefined);
+const firma = ({ de, tocado }) => ({ de: cadena(de), tocado: numero(tocado) });
 const cadena = (v) => (typeof v === 'string' ? v : '');
 const esObjeto = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 const idValido = (v) => typeof v === 'string' && ID_VALIDO.test(v) && v !== '__proto__';

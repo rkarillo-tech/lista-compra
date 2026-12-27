@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { FUTURAS, baseSinMenuPerdido, esFutura, escribirArchivo, fusionar, iguales, leerArchivo, novedades, unirPorNombre, vacio } from '../js/fusion.js';
+import { FUTURAS, baseSinMenuPerdido, esFutura, escribirArchivo, firmar, fusionar, iguales, leerArchivo, novedades, unirPorNombre, vacio } from '../js/fusion.js';
 
 const base = {
   listas: { m: { nombre: 'Mercadona', creada: 1 }, f: { nombre: 'Farmacia', creada: 2 } },
@@ -318,4 +318,66 @@ test('un archivo sin menú no obliga a guardar si nadie tiene platos', () => {
   const { base: b, ...aparato } = { datos: vacio(), base: vacio(), rev: 1 };
   const archivo = '{"rev":1,"listas":{},"articulos":{},"habituales":{}}';
   assert.equal(sincronizar({ ...aparato, base: b }, archivo), archivo);
+});
+
+// --- Quién ha hecho cada cambio ---
+
+/** Lo que cambia `f` en `antes`, firmado con ese nombre. */
+const hecho = (antes, nombre, ahora, f) => {
+  const despues = structuredClone(antes);
+  f(despues);
+  firmar(antes, despues, base, nombre, ahora);
+  return despues;
+};
+
+test('se dice quién lo ha añadido o cambiado', () => {
+  const deAna = hecho(base, 'Ana', 10, (d) => {
+    d.articulos.huevos = { lista: 'm', texto: 'Huevos', creado: 9 };
+    d.articulos.pan.cantidad = '2';
+    d.menu.pisto = { dia: '2026-12-29', texto: 'Pisto', creado: 9 };
+  });
+  assert.deepEqual(novedades(base, deAna).map(({ id, de }) => [id, de]), [['pan', 'Ana'], ['huevos', 'Ana'], ['pisto', 'Ana']]);
+  assert.deepEqual(leerArchivo(escribirArchivo(deAna, 1)).datos, deAna);
+});
+
+test('comprar, ordenar o poner el precio no se firma: nadie lo va a ver como novedad', () => {
+  const despues = hecho(base, 'Ana', 10, (d) => {
+    d.articulos.pan.hecho = true;
+    d.articulos.leche.orden = 3;
+    d.articulos.leche.precio = 1.2;
+  });
+  assert.ok(Object.values(despues.articulos).every((a) => !a.de && !a.tocado));
+});
+
+test('si no se sabe quién ha sido, no se le achaca al anterior', () => {
+  const deAna = hecho(base, 'Ana', 10, (d) => (d.articulos.pan.cantidad = '2'));
+  const sinNombre = hecho(deAna, '', 20, (d) => (d.articulos.pan.cantidad = '3'));
+  assert.equal(sinNombre.articulos.pan.de, undefined);
+  assert.deepEqual(novedades(deAna, sinNombre), [{ id: 'pan', nuevo: false, plato: false }]);
+  // Una versión anterior no conoce la firma, y la deja como estaba.
+  const versionAnterior = structuredClone(deAna);
+  versionAnterior.articulos.pan.cantidad = '4';
+  assert.deepEqual(novedades(deAna, versionAnterior), [{ id: 'pan', nuevo: false, plato: false }]);
+  // La misma persona, otra vez: sí se sabe.
+  const otraVez = hecho(deAna, 'Ana', 30, (d) => (d.articulos.pan.cantidad = '5'));
+  assert.deepEqual(novedades(deAna, otraVez), [{ id: 'pan', nuevo: false, plato: false, de: 'Ana' }]);
+});
+
+test('si se deshace antes de enviarlo, queda como si nada', () => {
+  const deAna = hecho(base, 'Ana', 10, (d) => (d.articulos.pan.cantidad = '2'));
+  const deshecho = hecho(deAna, 'Ana', 11, (d) => (d.articulos.pan = base.articulos.pan));
+  assert.ok(iguales(deshecho, base));
+});
+
+test('si dos cambian lo mismo a la vez, el nombre no se mezcla con el momento del otro', () => {
+  const deBerto = hecho(base, 'Berto', 10, (d) => (d.articulos.pan.cantidad = '2'));
+  const local = hecho(deBerto, 'Berto', 20, (d) => (d.articulos.pan.nota = 'Integral'));
+  const remoto = hecho(deBerto, 'Ana', 21, (d) => (d.articulos.pan.cantidad = '3'));
+  const { articulos } = fusionar(deBerto, local, remoto);
+  assert.deepEqual(articulos.pan, { ...base.articulos.pan, cantidad: '3', nota: 'Integral', de: 'Berto', tocado: 20 });
+});
+
+test('una firma estropeada en el archivo no rompe nada', () => {
+  const { datos } = leerArchivo(JSON.stringify({ rev: 1, listas: base.listas, articulos: { x: { lista: 'm', texto: 'X', creado: 1, de: { a: 1 }, tocado: 'ayer' } } }));
+  assert.deepEqual(datos.articulos.x, { lista: 'm', texto: 'X', creado: 1 });
 });

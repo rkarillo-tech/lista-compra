@@ -6,7 +6,7 @@
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "share_target": { "action": "./", "method": "GET", "enctype": "application/x-www-form-urlencoded", "params": { "title": "titulo", "text": "texto", "url": "enlace" } },
+  "share_target": { "action": "./", "method": "POST", "enctype": "multipart/form-data", "params": { "title": "titulo", "text": "texto", "url": "enlace", "files": [{ "name": "foto", "accept": ["image/*"] }] } },
   "background_color": "#ffffff",
   "theme_color": "#ffffff",
   "icons": [

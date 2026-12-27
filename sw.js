@@ -5,6 +5,7 @@
 // apuntar números de versión en ningún sitio, pero un archivo nuevo sí hay que añadirlo a ARCHIVOS.
 
 const CACHE = 'compra-v2';
+const COMPARTIDO = 'compra-compartido'; // La foto que llega de otra aplicación, hasta que la página la recoge.
 const ARCHIVOS = [
   './', 'estilos.css', 'manifest.webmanifest',
   'js/app.js', 'js/almacen.js', 'js/aspecto.js', 'js/fotos.js', 'js/fusion.js', 'js/github.js', 'js/habituales.js', 'js/menu.js', 'js/orden.js',
@@ -76,7 +77,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((claves) => Promise.all(claves.filter((k) => k.startsWith('compra-') && k !== CACHE).map((k) => caches.delete(k))))
+      .then((claves) => Promise.all(claves.filter((k) => k.startsWith('compra-') && ![CACHE, COMPARTIDO].includes(k)).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -85,8 +86,24 @@ self.addEventListener('message', (e) => {
   if (e.data === 'buscar-version') e.waitUntil(renovar().catch(() => {}));
 });
 
+/**
+ * Lo que se manda desde otra aplicación con «Compartir», como dice manifest.webmanifest. Se queda en
+ * este dispositivo: la foto se aparta y lo demás pasa a la página en la dirección.
+ */
+async function recibir(peticion) {
+  const datos = await peticion.formData();
+  const pasa = new URLSearchParams(['titulo', 'texto', 'enlace'].filter((c) => datos.get(c)).map((c) => [c, datos.get(c)]));
+  const fotos = datos.getAll('foto').filter((f) => f.size);
+  if (fotos.length) {
+    pasa.set('fotos', fotos.length);
+    await caches.open(COMPARTIDO).then((c) => c.put('foto', new Response(fotos[0]))).catch(() => {}); // Si no cabe, la página avisa.
+  }
+  return Response.redirect(`./?${pasa}`, 303);
+}
+
 self.addEventListener('fetch', (e) => {
   const { method, url, headers, mode } = e.request;
+  if (method === 'POST' && mode === 'navigate') return e.respondWith(recibir(e.request).catch(() => Response.redirect('./', 303)));
   // Lo que va a GitHub no pasa por aquí: ni la lista ni la llave se guardan en esta caché.
   if (method !== 'GET' || headers.has('Authorization') || !url.startsWith(self.registration.scope)) return;
   if (mode === 'navigate') {
