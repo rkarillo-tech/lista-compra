@@ -258,3 +258,64 @@ test('dos personas marcan a la vez cosas distintas de lo mismo: se juntan', asyn
   const { 'parte:a': a, 'parte:b': b, 'parte:c': c } = repo.leer().articulos.anillo;
   assert.deepEqual([a, b, c], ['✓ Caja', '✓ Lazo', 'Tarjeta']);
 });
+
+test('si la lista pasa de 1 MB, GitHub no la manda entera de primeras: se pide aparte', async (t) => {
+  const datos = { ...tienda, articulos: { barra: { lista: 'pan', texto: 'Barra', creado: 1 } } };
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    if (url.endsWith('/contents/lista.json')) return Response.json({ content: '', encoding: 'none', sha: 'abc1', size: 1_300_000 });
+    if (url.endsWith('/git/blobs/abc1')) return Response.json({ content: aBase64(escribirArchivo(datos, 4)), sha: 'abc1' });
+    return Response.json({ private: true, full_name: url.split('/repos/')[1] });
+  });
+  await sincro.conectar(acceso);
+  assert.equal(sincro.leerEstado().tipo, 'al-dia');
+  assert.deepEqual(almacen.articulosDe('pan').map((a) => a.texto), ['Barra']);
+});
+
+test('la invitación va cifrada: el enlace solo no dice nada, y con su código se abre', async (t) => {
+  globalThis.location = { origin: 'https://ejemplo.test', pathname: '/lista/' };
+  simular(t, () => archivo(tienda));
+  await sincro.conectar(acceso);
+  const { codigo, enlace } = await sincro.invitar();
+  assert.match(codigo, /^\d{4} \d{4} \d{4}$/);
+  assert.ok(enlace.startsWith('https://ejemplo.test/lista/#unir=c1.'));
+  for (const parte of enlace.split(/[=.]/)) {
+    const texto = Buffer.from(parte, 'base64url').toString('latin1');
+    assert.ok(!texto.includes('demo') && !texto.includes('prueba'));
+  }
+  const { sello, ...resto } = sincro.leerInvitacion(`Únete: ${enlace}`);
+  assert.deepEqual(resto, {});
+  assert.deepEqual(await sincro.abrirInvitacion(sello, codigo.replaceAll(' ', '-')), acceso);
+  await assert.rejects(sincro.abrirInvitacion(sello, '000000000000'), /no es el de esta invitación/);
+  await assert.rejects(sincro.abrirInvitacion(sello, '1234'), /12 cifras. Has escrito 4/);
+  assert.equal(sincro.leerInvitacion(enlace.slice(0, -6)), null, 'si llega cortada, se nota');
+  assert.deepEqual(await sincro.invitar(), { codigo, enlace }, 'el código se puede volver a mirar');
+  await sincro.conectar({ ...acceso, llave: 'otra' });
+  assert.notEqual((await sincro.invitar()).codigo, codigo, 'con otra llave, otra invitación');
+});
+
+test('de un día junta la versión de cuando acabó y la de cuando empezó, con sus fotos', async (t) => {
+  const conFoto = { ...tienda, articulos: { uno: { lista: 'pan', texto: 'Tarta', foto: 'f1', creado: 1 } } };
+  const conOtra = { ...tienda, articulos: { dos: { lista: 'pan', texto: 'Bollo', creado: 2 } } };
+  const pedidas = [];
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    const u = new URL(url);
+    pedidas.push(u.pathname + u.search);
+    if (u.pathname.endsWith('/commits')) {
+      const hasta = u.searchParams.get('until');
+      return Response.json(hasta < '2026-12-01' ? [] : [{ sha: hasta < '2026-12-20' ? 'aaa' : 'bbb' }]);
+    }
+    if (u.pathname.endsWith('/lista.json')) return archivo({ aaa: conFoto, bbb: conOtra }[u.searchParams.get('ref')] ?? tienda);
+    if (u.pathname.includes('/contents/fotos/')) return u.pathname.endsWith('/f1.jpg') && u.searchParams.get('ref') === 'aaa' ? new Response('foto') : new Response('', { status: 404 });
+    if (u.pathname.includes('/git/trees/')) return Response.json({ tree: u.pathname.includes('aaa') ? [{ path: 'f1.jpg', sha: 'x' }] : [] });
+    return Response.json({ private: true, full_name: 'demo/lista', size: 2048 });
+  });
+  await sincro.conectar(acceso);
+  const dia = await sincro.deEntonces(new Date('2026-12-19T00:00Z'), new Date('2026-12-20T00:00Z'));
+  assert.deepEqual(Object.values(dia.datos.articulos).map((a) => a.texto).sort(), ['Bollo', 'Tarta']);
+  assert.equal(await (await dia.foto('f1')).text(), 'foto');
+  assert.equal(await dia.foto('f2'), null);
+  assert.deepEqual(await dia.archivos(), ['f1']);
+  assert.ok(pedidas.includes('/repos/demo/lista/commits?path=lista.json&until=2026-12-20T00:00:00.000Z&per_page=1'));
+  assert.equal(await sincro.deEntonces(new Date('2020-01-01'), new Date('2020-01-02')), null);
+  assert.deepEqual(await sincro.espacio(), { kb: 2048, fotos: 0 });
+});

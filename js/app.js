@@ -2,7 +2,7 @@
 
 import * as almacen from './almacen.js';
 import * as candado from './candado.js';
-import { escribirCopia, leerCopia, loQueFalta } from './copia.js';
+import { escribirCopia, leerCopia, loQueFalta, soloDe } from './copia.js';
 import * as fotos from './fotos.js';
 import { FUTURAS, camposDePartes, esFutura, esTienda, fotosDe, normal, partesDe } from './fusion.js';
 import { enSingular, nombreConocido, sugerir } from './habituales.js';
@@ -67,6 +67,12 @@ function ver(destino) {
   if (destino.vista === ui.vista && destino.lista === ui.lista) return scrollTo(0, 0);
   if (destino === INICIO) return irAInicio();
   const desdeInicio = enInicio();
+  if (history.state?.dialogo && !desdeInicio) {
+    // Se va desde una ventana abierta en otra pantalla: antes hay que quitar la ventana del historial.
+    faltaVolver = false;
+    addEventListener('popstate', () => ver(destino), { once: true });
+    return history.back();
+  }
   const estado = { ...destino, sobreInicio: desdeInicio || Boolean(history.state?.sobreInicio) };
   // De una pantalla a otra, o al cerrarse una ventana, se sustituye el paso en vez de añadir otro.
   if (desdeInicio && !history.state?.dialogo) history.pushState(estado, '');
@@ -1584,6 +1590,7 @@ $('#pasar').onclick = abrirCompra;
 // --- Compartir ---
 
 const dCompartir = $('#d-compartir');
+let invitacionHecha = null; // La que se está enseñando: { codigo, enlace }.
 const fConectar = $('#f-conectar');
 
 function pintarEstado() {
@@ -1599,7 +1606,8 @@ function pintarEstado() {
   $('#error-sincro').hidden = tipo !== 'error';
   $('#error-sincro').textContent = mensaje ?? '';
   $('#conectada').hidden = tipo === 'local';
-  $('#invitar').hidden = Boolean(revisarLlave);
+  $('#invitar').hidden = Boolean(revisarLlave || invitacionHecha);
+  $('#invitacion').hidden = Boolean(revisarLlave || !invitacionHecha);
   $('#sin-conectar').hidden = tipo !== 'local' && !revisarLlave;
   $('#resumen-conexion').textContent = {
     pendiente: `Conectando con ${repo}…`,
@@ -1631,6 +1639,7 @@ function abrirCompartir(abierto) {
   const { repo, revisarLlave } = sincro.leerEstado();
   $('#con-invitacion').open = abierto === 'invitacion';
   $('#con-repositorio').open = Boolean(revisarLlave);
+  invitacionHecha = null;
   if (repo) fConectar.elements.repo.value = repo;
   pintarEstado();
   abrir(dCompartir);
@@ -1676,13 +1685,18 @@ fConectar.onsubmit = async (e) => {
 
 $('#f-invitacion').onsubmit = async (e) => {
   e.preventDefault();
-  const invitacion = sincro.leerInvitacion(e.target.elements.enlace.value);
-  if (!invitacion) {
+  const leida = sincro.leerInvitacion(e.target.elements.enlace.value);
+  if (!leida) {
     $('#error-sincro').textContent = 'Ese enlace no es una invitación. Cópialo entero, desde https hasta el final.';
     $('#error-sincro').hidden = false;
     return;
   }
-  if (await conectar(e.target, $('#error-sincro'), invitacion)) {
+  if (leida.sello) {
+    e.target.reset();
+    dCompartir.close();
+    return abrirUnirse(leida);
+  }
+  if (await conectar(e.target, $('#error-sincro'), leida)) {
     e.target.reset();
     dCompartir.close();
     avisar('Ya compartís la lista');
@@ -1701,11 +1715,38 @@ async function mandar(datos) {
   return navigator.clipboard.writeText(datos.url ?? datos.text).then(() => true, () => false);
 }
 
-$('#invitar').onclick = async () => {
-  const copiado = await mandar({ title: 'Lista de la compra', text: 'Únete a la lista de la compra:', url: sincro.enlaceInvitacion() });
-  if (copiado === undefined) return;
-  $('#invitar').textContent = copiado ? 'Enlace copiado' : 'No se ha podido copiar';
-  setTimeout(() => ($('#invitar').textContent = 'Enviar invitación'), 2500);
+/** Lo dice un momento en el propio botón. */
+function decirEn(boton, texto) {
+  const { textContent: antes } = boton;
+  boton.textContent = texto;
+  boton.disabled = true;
+  setTimeout(() => Object.assign(boton, { textContent: antes, disabled: false }), 2000);
+}
+
+$('#invitar').onclick = async ({ target: boton }) => {
+  boton.disabled = true;
+  try {
+    invitacionHecha = await sincro.invitar();
+    $('.codigo b').textContent = invitacionHecha.codigo;
+  } catch (e) {
+    $('#error-sincro').textContent = `No se ha podido preparar la invitación. ${e.message}`;
+    $('#error-sincro').hidden = false;
+    return;
+  } finally {
+    boton.disabled = false;
+  }
+  pintarEstado();
+  $('#mandar-enlace').focus();
+};
+
+$('#mandar-enlace').onclick = async ({ target }) => {
+  const copiado = await mandar({ title: 'Lista de la compra', text: 'Únete a la lista de la compra. Te pedirá un código, que te doy aparte:', url: invitacionHecha.enlace });
+  if (copiado !== undefined) decirEn(target, copiado ? 'Enlace copiado' : 'No se ha podido copiar');
+};
+
+$('#copiar-codigo').onclick = async ({ target }) => {
+  const copiado = await navigator.clipboard.writeText(invitacionHecha.codigo).then(() => true, () => false);
+  decirEn(target, copiado ? 'Copiado' : 'No se puede');
 };
 
 $('#desconectar').onclick = () => {
@@ -1717,24 +1758,53 @@ $('#desconectar').onclick = () => {
 // --- Invitación recibida por enlace ---
 
 const dUnirse = $('#d-unirse');
-let invitacion;
+const fUnirse = $('form', dUnirse);
+let invitacion; // { sello } hasta que se escribe su código, y después { repo, llave }.
 
 function mirarInvitacion() {
   if (!location.hash.startsWith('#unir=')) return;
-  invitacion = sincro.leerInvitacion(location.hash);
-  history.replaceState(history.state ?? { ...ui }, '', location.pathname); // La llave no se queda en el historial.
-  if (!invitacion) return avisar('La invitación está incompleta. Pide que te la envíen otra vez.');
-  const { repo } = sincro.leerEstado();
-  $('#texto-unirse').textContent =
-    repo && repo !== invitacion.repo
-      ? `Se guarda en ${invitacion.repo}. En este dispositivo sustituirá a la que tienes ahora (${repo}).`
-      : `Se guarda en ${invitacion.repo}. Los cambios que hagas los verá quien la comparte contigo.`;
-  $('.error', dUnirse).hidden = true;
-  abrir(dUnirse);
+  const leida = sincro.leerInvitacion(location.hash);
+  history.replaceState(history.state ?? { ...ui }, '', location.pathname); // No se queda en el historial.
+  if (!leida) return avisar('La invitación está incompleta. Pide que te la envíen otra vez.');
+  abrirUnirse(leida);
 }
 
-$('form', dUnirse).onsubmit = async (e) => {
+function abrirUnirse(leida) {
+  invitacion = leida;
+  fUnirse.reset();
+  pintarUnirse();
+  if (!dUnirse.open) abrir(dUnirse);
+}
+
+/** Si va a sustituir a otra lista, se avisa antes. */
+const sustituye = () => {
+  const { repo } = sincro.leerEstado();
+  return Boolean(repo) && repo !== invitacion.repo;
+};
+
+function pintarUnirse() {
+  const { sello, repo } = invitacion;
+  $('#texto-unirse').textContent =
+    sello ? 'Escribe el código que te ha dado quien te invita. Si no lo tienes, pídeselo.'
+    : sustituye() ? `Se guarda en ${repo}. En este dispositivo sustituirá a la que tienes ahora (${sincro.leerEstado().repo}).`
+    : `Se guarda en ${repo}. Los cambios que hagas los verá quien la comparte contigo.`;
+  $('#pide-codigo').hidden = fUnirse.elements.codigo.disabled = !sello;
+  $('.error', dUnirse).hidden = true;
+}
+
+fUnirse.onsubmit = async (e) => {
   e.preventDefault();
+  const { sello } = invitacion;
+  if (sello) {
+    const { codigo } = fUnirse.elements;
+    let abierta;
+    const vale = await conEspera(fUnirse, 'Comprobando…', async () => (abierta = await sincro.abrirInvitacion(sello, codigo.value)));
+    if (!dUnirse.open || invitacion.sello !== sello) return;
+    if (!vale) return codigo.select();
+    invitacion = abierta;
+    pintarUnirse();
+    if (sustituye()) return;
+  }
   if (await conectar(e.target, $('.error', dUnirse), invitacion)) {
     dUnirse.close();
     avisar('Ya compartís la lista');
@@ -1763,6 +1833,7 @@ async function mirarCompartido() {
 const dAjustes = $('#d-ajustes');
 const fAjustes = $('#f-ajustes');
 
+/** Lo que devuelve termina cuando se sabe lo que ocupa. */
 function abrirAjustes() {
   const { tema, letra, pantalla, nombre } = ajustes.leer();
   const campos = fAjustes.elements;
@@ -1772,9 +1843,11 @@ function abrirAjustes() {
   campos.pantalla.checked = pantalla;
   for (const plegable of dAjustes.querySelectorAll('details')) plegable.open = false;
   decirDeCopia('');
+  const espacioDicho = pintarEspacio();
   pintarColores();
   pintarOlvidar();
   abrir(dAjustes);
+  return espacioDicho;
 }
 
 fAjustes.onchange = ({ target }) => {
@@ -1847,11 +1920,98 @@ function pintarOlvidar() {
   });
 }
 
+/** Lo que recomienda GitHub como mucho para un repositorio, y en una sola carpeta. */
+const MAXIMO = { kb: 10 * 1024 ** 2, fotos: 3000 };
+const seLlena = ({ kb, fotos: cuantas }) => kb > MAXIMO.kb * 0.8 || cuantas > MAXIMO.fotos * 0.8;
+
+const miles = (n) => n.toLocaleString('es', { useGrouping: 'always' });
+
+function enMegas(kb) {
+  if (kb < 1024) return 'menos de 1 MB';
+  const [cuanto, unidad] = kb < 1000 * 1024 ? [Math.round(kb / 1024), 'MB'] : [Math.round(kb / 1024 ** 2 * 10) / 10, 'GB'];
+  return `${cuanto.toLocaleString('es')} ${unidad}`;
+}
+
+async function pintarEspacio() {
+  const texto = $('#espacio .ayuda');
+  const { repo } = sincro.leerEstado();
+  $('#espacio').hidden = $('#de-github').hidden = !repo;
+  if (!repo) return;
+  texto.textContent = 'Mirándolo…';
+  try {
+    const hay = await sincro.espacio();
+    const cuantas = hay.fotos === 1 ? '1 foto' : `${miles(hay.fotos)} fotos`;
+    texto.textContent = `Ocupa ${enMegas(hay.kb)}, con ${cuantas}. GitHub recomienda no pasar de ${enMegas(MAXIMO.kb)} ni de ${miles(MAXIMO.fotos)} fotos: ${
+      seLlena(hay) ? 'queda poco. Guarda una copia, conecta la aplicación a un repositorio nuevo y recupérala allí.' : 'queda sitio de sobra.'}`;
+  } catch (e) {
+    texto.textContent = `Ahora no se puede mirar. ${e.message}`;
+  }
+}
+
+/** Una vez por semana se mira solo, por si se acerca al límite. */
+async function vigilarEspacio() {
+  const CLAVE = 'compra:espacio';
+  const SEMANA = 7 * 24 * 60 * 60_000;
+  if (sincro.leerEstado().tipo !== 'al-dia' || Date.now() - Number(localStorage.getItem(CLAVE)) < SEMANA) return;
+  localStorage.setItem(CLAVE, Date.now());
+  const hay = await sincro.espacio().catch(() => null);
+  if (hay && seLlena(hay)) {
+    avisar('Queda poco sitio en GitHub', async () => {
+      await irAAjustes('#espacio');
+      $('#espacio').scrollIntoView(); // Al llegar el dato, el texto ha crecido.
+    }, 'Ver');
+  }
+}
+
+function irAAjustes(donde) {
+  const espacioDicho = abrirAjustes();
+  $(donde).scrollIntoView();
+  return espacioDicho;
+}
+
+// --- Ayuda ---
+
+const dAyuda = $('#d-ayuda');
+for (const hueco of dAyuda.querySelectorAll('[data-dibujo]')) {
+  const { dibujo: cual } = hueco.dataset;
+  hueco.append(cual.startsWith('#') ? dibujo(cual) : $(`${cual} svg`, $('#plantilla-lista').content).cloneNode(true));
+}
+
+/** Se abre por lo de la pantalla en la que se está. */
+function abrirAyuda() {
+  if (dAjustes.open) dAjustes.close();
+  const de = enInicio() ? null : ui.vista;
+  for (const tema of dAyuda.querySelectorAll('details')) tema.open = tema.dataset.de === de;
+  abrir(dAyuda);
+  dAyuda.scrollTop = 0;
+  $('details[open]', dAyuda)?.scrollIntoView({ block: 'nearest' });
+}
+
+for (const boton of document.querySelectorAll('.pedir-ayuda')) boton.onclick = abrirAyuda;
+
+const DE_LA_AYUDA = {
+  futuras: () => ver({ vista: 'futuras', lista: null }),
+  menu: () => ver({ vista: 'menu', lista: null }),
+  compartir: () => abrirCompartir(),
+  copias: () => irAAjustes('#copias'),
+  candado: () => {
+    abrirLista(null, ui.vista === 'futuras');
+    campoCandado.checked = true;
+  },
+};
+for (const boton of dAyuda.querySelectorAll('[data-ir]')) {
+  boton.onclick = () => {
+    dAyuda.close();
+    DE_LA_AYUDA[boton.dataset.ir]();
+  };
+}
+
 // --- Copias de seguridad ---
 
 const dRecuperar = $('#d-recuperar');
 const errorCopia = $('#copias .error');
-let copia; // La que se ha elegido: { datos, fecha, fotos, grupos }.
+const fRecuperar = $('form', dRecuperar);
+let copia; // De dónde se recupera: { datos, foto(archivo), archivos(), grupos }.
 
 function decirDeCopia(texto) {
   errorCopia.textContent = texto;
@@ -1892,50 +2052,146 @@ $('#abrir-copia').onchange = async ({ target }) => {
   target.value = '';
   if (!archivo) return;
   decirDeCopia('');
+  let leida;
   try {
-    copia = leerCopia(await archivo.text());
+    leida = leerCopia(await archivo.text());
   } catch (e) {
     return decirDeCopia(e.message);
   }
-  copia.datos = (await candado.abrir(copia.datos, almacen.leerEstado().claves)).datos;
-  const TIPOS = ['tienda', 'futura', 'modelo', 'menu'];
-  copia.grupos = loQueFalta(copia.datos, almacen.datos(), almacen.nuevoId).sort((a, b) => TIPOS.indexOf(a.tipo) - TIPOS.indexOf(b.tipo));
+  const { fecha, fotos: suyas } = leida;
+  const { datos } = await candado.abrir(leida.datos, almacen.leerEstado().claves);
   dAjustes.close();
+  $('#t-recuperar').textContent = 'Recuperar de una copia';
+  $('#que-dia').hidden = true;
+  buscando = null;
+  ofrecer({
+    datos,
+    grupos: loQueFalta(datos, almacen.datos(), almacen.nuevoId),
+    foto: async (cual) => (suyas[cual] ? fotos.deBase64(suyas[cual]) : null),
+    archivos: async () => Object.keys(suyas),
+  });
   $('#de-cuando').textContent = [
-    copia.fecha && `Copia del ${new Date(copia.fecha).toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' })}.`,
-    copia.grupos.length ? 'Marca lo que quieras recuperar. Lo que tienes ahora no se borra ni se cambia.' : 'Todo lo que hay en ella sigue estando: no hay nada que recuperar.',
+    fecha && `Copia del ${new Date(fecha).toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' })}.`,
+    copia.grupos.length ? QUE_HACER : 'Todo lo que hay en ella sigue estando: no hay nada que recuperar.',
   ].filter(Boolean).join(' ');
-  $('ul', dRecuperar).replaceChildren(...copia.grupos.map(grupoDeCopia));
-  $('footer', dRecuperar).hidden = !copia.grupos.length;
-  revisarRecuperar();
   abrir(dRecuperar);
 };
 
-function grupoDeCopia({ nombre, tipo, eliminada, cerrada, bloqueada, cuantos, conviene }, i) {
-  const cosas = tipo === 'menu' ? (cuantos === 1 ? '1 plato' : `${cuantos} platos`) : cuantos === 1 ? '1 cosa' : `${cuantos} cosas`;
+const QUE_HACER = 'Marca lo que quieras recuperar. Lo que tienes ahora no se borra ni se cambia.';
+
+/** Enseña lo que se puede recuperar, o nada mientras no se sabe. */
+function ofrecer(nueva) {
+  const TIPOS = ['tienda', 'futura', 'modelo', 'menu'];
+  copia = nueva;
+  copia?.grupos.sort((a, b) => TIPOS.indexOf(a.tipo) - TIPOS.indexOf(b.tipo));
+  $('ul', dRecuperar).replaceChildren(...(copia?.grupos ?? []).map(grupoDeCopia));
+  $('footer', dRecuperar).hidden = !copia?.grupos.length;
+  $('.error', dRecuperar).hidden = true;
+  revisarRecuperar();
+}
+
+// De otro día: lo que dice el historial de GitHub.
+
+let buscando = null; // El día que se está mirando, para no hacer caso de lo que llegue tarde de otro.
+
+$('#otro-dia').onclick = () => {
+  dAjustes.close();
+  $('#t-recuperar').textContent = 'Recuperar de otro día';
+  $('#que-dia').hidden = false;
+  fRecuperar.elements.dia.value = '1';
+  fRecuperar.elements.fecha.max = diaDe();
+  fRecuperar.elements.fecha.value = '';
+  abrir(dRecuperar);
+  elegirDia();
+};
+$('#que-dia').onchange = elegirDia;
+
+function elegirDia() {
+  const { dia, fecha } = fRecuperar.elements;
+  fecha.closest('label').hidden = dia.value !== '';
+  if (dia.value) return buscarDia(masDias(diaDe(), -dia.value));
+  if (fecha.value && fecha.validity.valid) return buscarDia(fecha.value);
+  buscando = null;
+  ofrecer(null);
+  $('#de-cuando').textContent = '';
+  fecha.focus();
+}
+
+async function buscarDia(dia) {
+  buscando = dia;
+  ofrecer(null);
+  $('#de-cuando').textContent = 'Buscando cómo estaba…';
+  const [ano, mes, numero] = dia.split('-').map(Number);
+  const justoAntesDe = (cuantos) => new Date(ano, mes - 1, numero + cuantos, 0, 0, -1);
+  let hallado;
+  let error;
+  try {
+    hallado = await sincro.deEntonces(justoAntesDe(0), justoAntesDe(1));
+  } catch (e) {
+    error = e;
+  }
+  if (buscando !== dia || !dRecuperar.open) return;
+  if (error) {
+    $('#de-cuando').textContent = '';
+    $('.error', dRecuperar).textContent = `No se ha podido mirar. ${error.message}`;
+    $('.error', dRecuperar).hidden = false;
+    return;
+  }
+  // Nada va marcado: lo que falta de hace tiempo casi siempre se quitó a propósito. Y de una lista que está
+  // cerrada aquí no se sabe si le falta algo: no se dice nada de ella.
+  const grupos = hallado && loQueFalta(hallado.datos, almacen.datos(), almacen.nuevoId)
+    .filter((g) => !g.sinAbrir).map((g) => ({ ...g, conviene: false }));
+  ofrecer(hallado && { ...hallado, grupos });
+  const cuando = new Date(ano, mes - 1, numero).toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long', ...(ano !== new Date().getFullYear() && { year: 'numeric' }) }).replace(',', '');
+  $('#de-cuando').textContent = !hallado ? `El ${cuando} aún no había nada guardado. Prueba con un día más reciente.`
+    : grupos.length ? `Esto estaba el ${cuando} y ahora no. ${QUE_HACER}`
+    : `Todo lo que había el ${cuando} sigue estando.`;
+}
+
+/** Una lista, con lo que le falta dentro para poder elegir solo una parte. */
+function grupoDeCopia(grupo) {
+  const { nombre, tipo, eliminada, cerrada, bloqueada, cuantos, conviene } = grupo;
+  const cosas = bloqueada ? [] : Object.entries(grupo.menu ?? grupo.articulos ?? {}).map(([id, c]) =>
+    [id, grupo.menu ? `${c.texto}, ${nombreDia(c.dia)}` : c.texto, c.cantidad && verCantidad(c.cantidad)]);
+  const cuantas = (tipo === 'menu' ? (cuantos === 1 ? '1 plato' : `${cuantos} platos`) : cuantos === 1 ? '1 cosa' : `${cuantos} cosas`);
+  const cual = cosas.length === 1 ? `: ${cosas[0][1]}` : '';
   const detalle = bloqueada ? 'Tiene contraseña. Ábrela antes para recuperar lo suyo'
     : cerrada ? 'Con contraseña: se abre con la que tenía'
-    : eliminada ? `Ahora no está · ${cuantos ? cosas : 'vacía'}`
-    : `${cosas} que ya no ${cuantos === 1 ? 'está' : 'están'}`;
-  return el('li', null, el('label', null,
-    el('input', { type: 'checkbox', value: i, checked: conviene, disabled: bloqueada, onchange: revisarRecuperar }),
-    el('span', null, nombre + ({ futura: ' (Futuras)', modelo: ' (lista modelo)' }[tipo] ?? ''), el('small', null, detalle))));
+    : eliminada ? `Ahora no está · ${cuantos ? cuantas + cual : 'vacía'}`
+    : `${cuantas} que ya no ${cuantos === 1 ? 'está' : 'están'}${cual}`;
+  const casilla = (props) => el('input', { type: 'checkbox', checked: conviene, ...props });
+
+  const sueltas = cosas.length > 1 ? cosas.map(([id]) => casilla({ value: id, onchange: () => {
+    const marcadas = sueltas.filter((s) => s.checked).length;
+    todas.checked = marcadas === sueltas.length;
+    todas.indeterminate = marcadas > 0 && !todas.checked;
+    revisarRecuperar();
+  } })) : [];
+  const todas = casilla({ disabled: bloqueada, onchange: () => {
+    for (const suelta of sueltas) suelta.checked = todas.checked;
+    revisarRecuperar();
+  } });
+  grupo.elegido = () => {
+    if (!todas.checked && !todas.indeterminate) return null;
+    return sueltas.length ? soloDe(grupo, sueltas.filter((s) => s.checked).map((s) => s.value)) : grupo;
+  };
+  return el('li', null,
+    el('label', null, todas, el('span', null, nombre + ({ futura: ' (Futuras)', modelo: ' (lista modelo)' }[tipo] ?? ''), el('small', null, detalle))),
+    sueltas.length > 0 && el('details', null, el('summary', null, 'Elegir cuáles'),
+      ...cosas.map(([, texto, cantidad], i) => el('label', null, sueltas[i], el('span', null, texto), cantidad && el('b', null, cantidad)))));
 }
 
 function revisarRecuperar() {
-  $('.principal', dRecuperar).disabled = !$('ul :checked', dRecuperar);
+  $('.principal', dRecuperar).disabled = !copia?.grupos.some((g) => g.elegido());
 }
 
-$('form', dRecuperar).onsubmit = async (e) => {
+fRecuperar.onsubmit = async (e) => {
   e.preventDefault();
-  const elegidos = [...dRecuperar.querySelectorAll('ul :checked')].map(({ value }) => copia.grupos[value]);
-  $('.principal', dRecuperar).disabled = true;
-  try {
-    await recuperarFotos(elegidos);
-  } catch {
-    dRecuperar.close();
-    return avisar('No queda sitio en este dispositivo para las fotos de la copia.');
-  }
+  const elegidos = copia.grupos.map((g) => g.elegido()).filter(Boolean);
+  const hecho = await conEspera(fRecuperar, 'Recuperando…', () => recuperarFotos(elegidos).catch((error) => {
+    throw error.name === 'QuotaExceededError' ? new Error('No queda sitio en este dispositivo para las fotos.') : error;
+  }));
+  if (!hecho || !dRecuperar.open) return;
   dRecuperar.close();
   const cuantos = elegidos.reduce((suma, g) => suma + g.cuantos, 0);
   avisar(cuantos === 1 ? '1 cosa recuperada' : cuantos ? `${cuantos} cosas recuperadas` : 'Lista recuperada', almacen.recuperar(elegidos));
@@ -1947,7 +2203,7 @@ async function recuperarFotos(elegidos) {
     for (const [cual, a] of Object.entries(articulos)) {
       if (!a.foto) continue;
       const { archivo, clave } = candado.partirFoto(a.foto);
-      const guardada = copia.fotos[archivo] && fotos.deBase64(copia.fotos[archivo]);
+      const guardada = await copia.foto(archivo);
       const blob = guardada ? (clave ? await candado.descifrarFoto(guardada, clave).catch(() => null) : guardada) : await fotos.obtener(a.foto);
       // Si ahora la lista tiene contraseña, la foto también tiene que ir cifrada.
       const foto = estaProtegida(id) && !clave ? candado.nuevaFoto(almacen.nuevoId()) : a.foto;
@@ -1959,8 +2215,9 @@ async function recuperarFotos(elegidos) {
   if (!elegidos.some((g) => g.cerrada)) return;
   // De las que vuelven cerradas no se sabe qué fotos son suyas: se guardan las que no son de ninguna otra.
   const conocidas = new Set([...fotosDe(copia.datos)].map((foto) => candado.partirFoto(foto).archivo));
-  for (const [archivo, contenido] of Object.entries(copia.fotos)) {
-    if (!conocidas.has(archivo)) await fotos.guardarCerrada(archivo, fotos.deBase64(contenido));
+  for (const archivo of await copia.archivos()) {
+    const contenido = !conocidas.has(archivo) && (await copia.foto(archivo));
+    if (contenido) await fotos.guardarCerrada(archivo, contenido);
   }
 }
 
@@ -1995,7 +2252,7 @@ for (const dialogo of document.querySelectorAll('dialog')) {
   $('.cerrar', dialogo).onclick = () => dialogo.close();
   dialogo.addEventListener('close', alCerrar);
   // Tocar fuera cierra, salvo donde se perdería lo escrito.
-  if ([dArticulo, dPlato, dCandado].includes(dialogo)) continue;
+  if ([dArticulo, dPlato, dCandado, dUnirse].includes(dialogo)) continue;
   const fuera = (e) => {
     const r = dialogo.getBoundingClientRect();
     return e.target === dialogo && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom);
@@ -2017,7 +2274,10 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && ancha.matches) almacen.darPorVisto();
   pintar(); // Al volver puede ser ya otro día.
 });
-sincro.iniciar(pintarEstado);
+sincro.iniciar(() => {
+  pintarEstado();
+  vigilarEspacio();
+});
 $('#sin-arrancar').remove();
 ajustes.aplicar(); // La primera vez aún no estaba la cabecera.
 $('.barra').hidden = $('main').hidden = false;

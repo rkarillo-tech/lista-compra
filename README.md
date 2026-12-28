@@ -27,8 +27,9 @@ Una lista por tienda, compartida, que funciona también sin cobertura. La misma 
   - Lo de hoy se ve también en **Inicio**.
 - **Listas modelo**: lo que se repite (la compra del mes, la maleta), para añadirlo de un toque. En cualquier lista, **Listas modelo** guarda lo que hay en ella y añade lo que falte de las guardadas.
 - **Contraseña**: en el **lápiz** de una lista, de compra o de Futuras, **Poner contraseña** hace que solo la vean quienes la sepan. En cada dispositivo se escribe una vez. Ver [Listas con contraseña](#listas-con-contraseña).
-- **Copia de seguridad**, en **Ajustes**: **Guardar copia** descarga un archivo con todo, también las fotos, y **Recuperar…** devuelve lo que elijas de él. Ver [Recuperar algo borrado](#recuperar-algo-borrado).
+- **Copia de seguridad**, en **Ajustes**: **Guardar copia** descarga un archivo con todo, también las fotos, y **Recuperar de una copia** devuelve lo que elijas de él. Ver [Recuperar algo borrado](#recuperar-algo-borrado).
 - **Ajustes** (la rueda dentada): tu nombre, para que los demás sepan qué añades tú; tema claro, sepia u oscuro, color de la cabecera, de los botones, de cada tienda y de cada lista de Futuras, tamaño de letra y pantalla encendida. Cada dispositivo tiene los suyos, salvo el color de las tiendas y las listas, que lo ven todos. También permite quitar sugerencias, y eso se quita para todos.
+- **Ayuda y ejemplos**, en Inicio y en Ajustes, explica cada cosa con un ejemplo y lleva hasta ella.
 - **+ Nueva lista** crea una tienda con el nombre y el color que quieras. El **lápiz** cambia o elimina una lista o un artículo.
 
 ## Cómo funciona
@@ -44,9 +45,14 @@ Cada móvil guarda su copia y envía los cambios al momento; los de los demás l
 
 Lo que se compra se recuerda en `lista.json`, en `habituales` (los últimos 500 artículos distintos, con su sitio en cada tienda), así que las sugerencias son las mismas en todos los dispositivos. Lo que incluye un artículo está en sus campos `parte:…`, con «✓» delante si ya está. El menú está en `menu` (los últimos 500 platos). En lo que alguien añade o cambia, `de` es su nombre y `tocado`, cuándo. Para que deje de sugerir algo, quítalo en **Ajustes → Sugerencias al escribir**.
 
-### Cuánto ocupan las fotos
+### Cuánto ocupa
 
-Antes de guardarse, cada foto se reduce a 1200 píxeles de lado, así que pasa de varios megas a unos cientos de KB como mucho. GitHub recomienda no pasar de 1 GB por repositorio: caben miles. Las que se quitan siguen contando, porque quedan en el historial.
+[GitHub recomienda](https://docs.github.com/en/repositories/creating-and-managing-repositories/repository-limits) no pasar de 10 GB por repositorio, contando el historial. Lo que se quita sigue contando.
+
+- **Listas y menú**: casi nada. En una prueba con 120 artículos, 500 sugerencias y 300 platos, `lista.json` ocupa 180 KB y 1.500 cambios, 1,5 MB.
+- **Fotos**: cada una se reduce a 1200 píxeles de lado antes de guardarse, así que pasa de varios megas a unos cientos de KB como mucho. Antes que el tamaño se notaría otro límite: GitHub recomienda no pasar de 3.000 archivos por carpeta, y todas van en `fotos/`.
+
+**Ajustes → Espacio en GitHub** dice cuánto ocupa y cuántas fotos hay, y la aplicación avisa si se acerca al límite. Si algún día hiciera falta empezar de cero: guarda una copia, conecta la aplicación a un repositorio nuevo, recupera la copia y vuelve a invitar a los demás.
 
 ## 1. Publicar la aplicación
 
@@ -61,13 +67,13 @@ Lo hace una sola persona, una vez. En la aplicación, **Compartir → Quiero com
 1. Crear el repositorio privado `lista-compra-datos`.
 2. Crear la llave (un *fine-grained token*). En **Repository access** elige **Only select repositories** y marca solo `lista-compra-datos`. El permiso **Contents: Read and write** ya viene puesto.
 
-Pega los dos datos y pulsa **Enviar invitación**. Los demás solo abren el enlace; no necesitan cuenta de GitHub.
+Pega los dos datos y pulsa **Enviar invitación**. Verás un enlace y un código de 12 cifras: manda cada uno por un sitio, por ejemplo el enlace por WhatsApp y el código de palabra. Los demás abren el enlace y escriben el código; no necesitan cuenta de GitHub. Con el enlace solo no se puede hacer nada. El código es el mismo hasta que se cambia la llave o se vuelve a conectar, así que se puede volver a mirar.
 
 Si recibes una invitación y tienes datos locales, la aplicación te pedirá confirmación antes de añadirlos al repositorio de destino. Esto incluye las fotos, las sugerencias y el menú. Si ya compartes otra lista, primero deben enviarse los cambios pendientes. Al cambiar de repositorio, la lista anterior se queda en el suyo.
 
 **Desconectar este dispositivo** conserva la copia local y deja de sincronizarla en todas las pestañas de ese navegador. Si después quieres compartir esa copia en otro repositorio, tendrás que confirmar que quieres mezclar los datos.
 
-> **El enlace de invitación lleva la llave dentro.** Quien lo tenga puede ver y cambiar la lista, pero nada más de tu GitHub. Para echar a alguien, borra la llave en [GitHub → Fine-grained tokens](https://github.com/settings/personal-access-tokens), crea otra, ponla en **Compartir** y vuelve a invitar a los demás.
+> **La invitación lleva la llave dentro, cifrada con el código.** Quien tenga las dos cosas puede ver y cambiar la lista, pero nada más de tu GitHub. Las invitaciones enviadas antes de que hubiera código llevan la llave sin cifrar y siguen valiendo hasta que se cambie. Para echar a alguien, borra la llave en [GitHub → Fine-grained tokens](https://github.com/settings/personal-access-tokens), crea otra, ponla en **Compartir** y vuelve a invitar a los demás.
 
 ## 3. Ponerla en el móvil
 
@@ -89,9 +95,11 @@ En `lista.json`, esas listas llevan `candado` y `cerrada`, y no se pueden editar
 
 ## Recuperar algo borrado
 
-Con una **copia de seguridad**: **Ajustes → Recuperar…** compara el archivo con lo que hay ahora y ofrece lo que falta, lista por lista. Lo que tienes no se borra ni se cambia, y se puede deshacer. Las listas con contraseña van cifradas en la copia y hacen falta sus contraseñas. No incluye la llave de GitHub ni los ajustes de cada dispositivo.
+**Ajustes → Recuperar de otro día** mira en el historial de GitHub cómo estaba todo ese día, desde que empezó hasta que acabó, y ofrece lo que ahora falta: listas enteras o solo algunas cosas, con sus fotos. Lo que tienes no se borra ni se cambia, y se puede deshacer. De una lista con contraseña que no has abierto en ese dispositivo no enseña nada.
 
-Sin copia, cada cambio queda en el historial del repositorio de datos (**Commits**). Eso incluye las fotos: aunque las quites de la lista, siguen en el historial.
+Con una **copia de seguridad**, **Ajustes → Recuperar de una copia** hace lo mismo a partir del archivo. Sirve si no compartes la lista, o si se pierde el repositorio o la cuenta de GitHub. Las listas con contraseña van cifradas en la copia y hacen falta sus contraseñas. No incluye la llave de GitHub ni los ajustes de cada dispositivo.
+
+También se puede mirar a mano: cada cambio está en el repositorio de datos (**Commits**). Eso incluye las fotos: aunque las quites de la lista, siguen en el historial.
 
 ## Desarrollo
 

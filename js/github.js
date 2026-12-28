@@ -33,12 +33,19 @@ export function cliente({ repo, llave }) {
     return r.json();
   }
 
+  /** De un archivo de más de 1 MB, GitHub solo dice cuál es: lo que lleva hay que pedirlo así. */
+  async function grande(sha) {
+    const r = await pedir(`/git/blobs/${sha}`);
+    if (!r.ok) throw await error(r);
+    return (await r.json()).content;
+  }
+
   return {
     repositorio,
 
-    /** { sinCambios } | { texto, sha, etag }, con texto null si el archivo aún no existe. */
-    async leer(ruta, etag) {
-      const r = await pedir(`/contents/${ruta}`, { etag });
+    /** { sinCambios } | { texto, sha, etag }, con texto null si el archivo aún no existe. `version`: la de otro momento. */
+    async leer(ruta, etag, version) {
+      const r = await pedir(`/contents/${ruta}${version ? `?ref=${version}` : ''}`, { etag });
       if (r.status === 304) return { sinCambios: true };
       if (r.status === 404) {
         await repositorio(); // Si lo que falla es el acceso al repositorio, lanza el error.
@@ -46,7 +53,7 @@ export function cliente({ repo, llave }) {
       }
       if (!r.ok) throw await error(r);
       const { content, sha, size } = await r.json();
-      return { texto: size === 0 ? null : aTexto(content), sha, etag: r.headers.get('ETag') };
+      return { texto: size === 0 ? null : aTexto(content || (await grande(sha))), sha, etag: r.headers.get('ETag') };
     },
 
     /** Devuelve la nueva sha, o null si otra persona ha escrito antes. */
@@ -60,19 +67,27 @@ export function cliente({ repo, llave }) {
       return (await r.json()).content.sha;
     },
 
-    async descargar(ruta) {
-      const r = await pedir(`/contents/${ruta}`, { acepta: 'application/vnd.github.raw+json' });
+    /** Cuál era la última versión de ese archivo en esa fecha, o null si aún no existía. */
+    async versionDe(ruta, fecha) {
+      const r = await pedir(`/commits?path=${ruta}&until=${fecha.toISOString()}&per_page=1`);
+      if (r.status === 409) return null; // El repositorio está vacío.
+      if (!r.ok) throw await error(r);
+      return (await r.json())[0]?.sha ?? null;
+    },
+
+    async descargar(ruta, version) {
+      const r = await pedir(`/contents/${ruta}${version ? `?ref=${version}` : ''}`, { acepta: 'application/vnd.github.raw+json' });
       if (r.status === 404) return null;
       if (!r.ok) throw await error(r);
       return r.blob();
     },
 
-    /** Map de nombre de archivo a sha. */
-    async carpeta(ruta) {
-      const r = await pedir(`/contents/${ruta}`);
-      if (r.status === 404) return new Map();
+    /** Map de nombre de archivo a sha. Se pide como árbol porque de la otra forma GitHub solo da los 1.000 primeros. */
+    async carpeta(ruta, version = 'HEAD') {
+      const r = await pedir(`/git/trees/${version}:${ruta}`);
+      if (r.status === 404 || r.status === 409) return new Map(); // Sin fotos, o el repositorio entero vacío.
       if (!r.ok) throw await error(r);
-      return new Map((await r.json()).map((f) => [f.name, f.sha]));
+      return new Map((await r.json()).tree.map((f) => [f.path, f.sha]));
     },
 
     async borrar(ruta, sha, mensaje) {

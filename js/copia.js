@@ -27,15 +27,43 @@ export function leerCopia(texto) {
   }
 }
 
+/** Junta lo de dos versiones de la lista. Donde no coinciden, manda la primera. */
+export function juntar(una, otra) {
+  if (!otra) return una;
+  const mismo = {
+    articulos: (a, b) => a.lista === b.lista && normal(a.texto) === normal(b.texto),
+    menu: mismoPlato,
+  };
+  return Object.fromEntries(['listas', 'articulos', 'habituales', 'menu'].map((parte) => {
+    const suyos = Object.values(una[parte]);
+    // Lo que se quitó y se volvió a poner es lo mismo, aunque tenga otro id.
+    const demas = Object.entries(otra[parte]).filter(([, b]) => !suyos.some((a) => mismo[parte]?.(a, b)));
+    return [parte, { ...Object.fromEntries(demas), ...una[parte] }];
+  }));
+}
+
+const mismoPlato = (a, b) => a.dia === b.dia && a.momento === b.momento && normal(a.texto) === normal(b.texto);
+
+/** De lo que falta en una lista, solo lo elegido. */
+export function soloDe(grupo, ids) {
+  const parte = grupo.menu ? 'menu' : 'articulos';
+  const elegidos = Object.entries(grupo[parte]).filter(([id]) => ids.includes(id));
+  return { ...grupo, cuantos: elegidos.length, [parte]: Object.fromEntries(elegidos) };
+}
+
 /**
  * Lo que está en la copia y ahora no, por listas: [{ id, nombre, tipo, eliminada, cerrada, bloqueada, cuantos,
  * conviene, lista, articulos, habituales, menu }]. Lo que sigue estando, aunque haya cambiado, no sale.
  * - `eliminada`: la lista ya no existe. `cerrada`: tiene contraseña y no se sabe lo que lleva.
- * - `bloqueada`: ahora está cerrada, y no se le puede añadir nada sin abrirla.
+ * - `sinAbrir`: tampoco se sabe lo que lleva ahora, así que no se puede decir si le falta algo.
+ * - `bloqueada`: ahora está cerrada, y no se le puede añadir nada sin abrirla. También si es la de «Varios», que al
+ *   ponerle contraseña pasa a otra con su nombre: quien no la sabe no tiene que ver lo que llevaba antes.
  * - `conviene`: la lista no está o se ha quedado sin nada. En una tienda es lo normal, después de comprar.
  */
 export function loQueFalta(copia, datos, nuevoId) {
   const { listas, articulos, habituales, menu } = unirPorNombre(copia, datos);
+  const cerradaAhora = ({ nombre, futura }) =>
+    Object.values(datos.listas).some((l) => l.cerrada && Boolean(l.futura) === futura && normal(l.nombre) === normal(nombre));
   const ids = new Set([FUTURAS, ...Object.keys(listas), ...Object.values(articulos).map((a) => a.lista)]);
   const grupos = [];
   for (const id of ids) {
@@ -48,7 +76,7 @@ export function loQueFalta(copia, datos, nuevoId) {
       if (antes.cerrada === ahora?.cerrada) continue;
       // Si ahora hay otra cosa en esa lista, no se pueden juntar: vuelve aparte.
       const aparte = ahora && { id: nuevoId(), nombre: `${antes.nombre} (copia)` };
-      grupos.push({ ...grupo, ...aparte, eliminada: !ahora, cerrada: true, cuantos: 0, conviene: !ahora, lista: { ...antes, nombre: aparte?.nombre ?? antes.nombre } });
+      grupos.push({ ...grupo, ...aparte, eliminada: !ahora, cerrada: true, sinAbrir: Boolean(ahora?.cerrada), cuantos: 0, conviene: !ahora, lista: { ...antes, nombre: aparte?.nombre ?? antes.nombre } });
       continue;
     }
 
@@ -57,7 +85,7 @@ export function loQueFalta(copia, datos, nuevoId) {
     const faltan = Object.entries(deLista(articulos, id)).filter(([a, { texto }]) => !datos.articulos[a] && !nombres.has(normal(texto)));
     const eliminada = !ahora && (id !== FUTURAS || Boolean(antes && !antes.oculta));
     if (!faltan.length && !eliminada) continue;
-    if (ahora?.cerrada) {
+    if (ahora?.cerrada || cerradaAhora({ nombre, futura })) {
       grupos.push({ ...grupo, bloqueada: true, cuantos: faltan.length, conviene: false });
       continue;
     }
@@ -68,8 +96,7 @@ export function loQueFalta(copia, datos, nuevoId) {
     });
   }
 
-  const mismo = (a, b) => a.dia === b.dia && a.momento === b.momento && normal(a.texto) === normal(b.texto);
-  const platos = Object.entries(menu).filter(([id, p]) => !datos.menu[id] && !Object.values(datos.menu).some((otro) => mismo(p, otro)));
+  const platos = Object.entries(menu).filter(([id, p]) => !datos.menu[id] && !Object.values(datos.menu).some((otro) => mismoPlato(p, otro)));
   if (platos.length) {
     grupos.push({ id: 'menu', nombre: 'Menú', tipo: 'menu', eliminada: false, cerrada: false, bloqueada: false, cuantos: platos.length, conviene: !Object.keys(datos.menu).length, menu: Object.fromEntries(platos) });
   }

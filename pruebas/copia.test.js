@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { cerrar, claveDe, nuevoCandado } from '../js/candado.js';
-import { escribirCopia, leerCopia, loQueFalta } from '../js/copia.js';
+import { escribirCopia, juntar, leerCopia, loQueFalta, soloDe } from '../js/copia.js';
 import { FUTURAS, escribirArchivo, vacio } from '../js/fusion.js';
 
 const datos = () => ({
@@ -85,4 +85,33 @@ test('a una lista que ahora está cerrada no se le puede añadir lo de la copia'
   const cerrado = await cerrar(ahora, { [candado]: await claveDe(candado, 'secreta') });
   const [grupo] = falta(ida(datos()), cerrado);
   assert.deepEqual([grupo.nombre, grupo.bloqueada, grupo.cuantos, grupo.articulos], ['Viajes', true, 1, undefined]);
+});
+
+test('de un día se junta cómo acabó y cómo empezó, sin repetir lo que se quitó y se volvió a poner', () => {
+  const fin = { ...vacio(), listas: { m: { nombre: 'Mercadona nuevo', creada: 1 } }, articulos: { b: { lista: 'm', texto: 'leche', creado: 2 }, c: { lista: 'm', texto: 'Té', creado: 3 } }, menu: { q: { dia: '2026-12-28', momento: 'cena', texto: 'Sopa' } } };
+  const { listas, articulos, menu } = juntar(fin, datos());
+  assert.equal(listas.m.nombre, 'Mercadona nuevo');
+  assert.ok(listas.v);
+  assert.deepEqual(Object.keys(articulos).sort(), ['b', 'c', 'cepillo', 'maleta', 'pan', 'taladro']);
+  assert.deepEqual(Object.keys(menu), ['q']);
+  assert.equal(juntar(fin), fin);
+});
+
+test('se puede recuperar solo una parte de una lista', () => {
+  const [, mercadona, , , menu] = falta(ida(datos()), vacio());
+  const parte = soloDe(mercadona, ['pan']);
+  assert.deepEqual([parte.cuantos, Object.keys(parte.articulos), parte.lista.nombre], [1, ['pan'], 'Mercadona']);
+  assert.equal(mercadona.cuantos, 2);
+  assert.deepEqual(Object.keys(soloDe(menu, ['sopa']).menu), ['sopa']);
+});
+
+test('lo que llevaba «Varios» antes de tener contraseña no se ofrece a quien no la sabe', () => {
+  const antes = datos();
+  const ahora = datos();
+  delete ahora.articulos.taladro;
+  ahora.listas[FUTURAS] = { nombre: 'Varios', creada: 0, futura: true, oculta: true };
+  ahora.listas.z = { nombre: 'Varios', creada: 5, futura: true, candado: 'c1.x', cerrada: 'AAAA' };
+  const grupo = falta({ datos: antes }, ahora).find((g) => g.id === FUTURAS);
+  assert.equal(grupo.bloqueada, true);
+  assert.equal(grupo.articulos, undefined);
 });

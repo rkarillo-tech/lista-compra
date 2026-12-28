@@ -48,11 +48,11 @@ const descifrar = async (datos, clave) =>
 // Lo último cifrado de cada lista. Si no ha cambiado se vuelve a mandar igual: cifrado de nuevo, parecería otra cosa.
 const hechas = new Map(); // id -> { clave, claro, cerrada }
 
-async function leer(id, cerrada, clave) {
+async function leer(id, cerrada, clave, esLaDeAhora) {
   const hecha = hechas.get(id);
   if (hecha?.cerrada === cerrada && hecha.clave === clave) return hecha.claro;
   const claro = new TextDecoder().decode(await descifrar(aBytes(cerrada), clave));
-  hechas.set(id, { clave, claro, cerrada });
+  if (esLaDeAhora) hechas.set(id, { clave, claro, cerrada });
   return claro;
 }
 
@@ -64,7 +64,8 @@ const copiar = (datos) => Object.fromEntries(Object.entries(datos).map(([parte, 
 /**
  * Abre las listas de las que hay clave (`claves`: candado -> clave). Devuelve { datos, sinCerrar }.
  * `sinCerrar`: el archivo trae algo a la vista que debería ir cifrado, como lo que añade una versión que no
- * conoce las contraseñas. `respaldo` es de donde se toma lo que en `datos` esté estropeado.
+ * conoce las contraseñas. `respaldo` es de donde se toma lo que en `datos` esté estropeado; no lo hay cuando
+ * `datos` son los de una copia o de otro día.
  */
 export async function abrir(datos, claves, respaldo) {
   const salida = copiar(datos);
@@ -76,7 +77,7 @@ export async function abrir(datos, claves, respaldo) {
     sinCerrar ||= sueltos.length > 0;
     let dentro;
     try {
-      dentro = leerContenido(await leer(id, cerrada, claves[candado]), id);
+      dentro = leerContenido(await leer(id, cerrada, claves[candado], Boolean(respaldo)), id);
     } catch {
       if (respaldo?.listas[id]?.candado !== candado || respaldo.listas[id].cerrada) continue;
       dentro = { articulos: deLista(respaldo.articulos, id), habituales: deLista(respaldo.habituales, id) };
@@ -121,6 +122,26 @@ function sacar(mapa = {}, lista) {
     suyos[id] = ordenar(registro);
   }
   return ordenar(suyos);
+}
+
+// --- Textos sueltos, como una invitación ---
+
+export async function sellar(texto, contrasena) {
+  const candado = nuevoCandado();
+  return `${candado}.${aTexto(await cifrar(new TextEncoder().encode(texto), await claveDe(candado, contrasena)))}`;
+}
+
+/** Falla si la contraseña no es la suya. */
+export async function abrirSello(sello, contrasena) {
+  const [version, sal, cifrado] = sello.split('.');
+  return new TextDecoder().decode(await descifrar(aBytes(cifrado), await claveDe(`${version}.${sal}`, contrasena)));
+}
+
+/** Tantas cifras al azar, todas igual de probables. */
+export function cifras(cuantas) {
+  let salida = '';
+  while (salida.length < cuantas) for (const byte of azar(cuantas)) if (byte < 250) salida += byte % 10;
+  return salida.slice(0, cuantas);
 }
 
 // --- Fotos ---

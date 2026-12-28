@@ -1,12 +1,14 @@
 // Sincronización con el repositorio privado: lista.json y la carpeta fotos/.
 
 import * as almacen from './almacen.js';
-import { abrir, cerrar, cifrarFoto, descifrarFoto, partirFoto } from './candado.js';
+import { abrir, abrirSello, cerrar, cifras, cifrarFoto, descifrarFoto, partirFoto, sellar } from './candado.js';
+import { juntar, leerCopia } from './copia.js';
 import * as fotos from './fotos.js';
 import { ErrorArchivo, baseSinMenuPerdido, escribirArchivo, fotosDe, fusionar, iguales, leerArchivo, unirPorNombre, vacio } from './fusion.js';
 import { ErrorGitHub, aBase64, cliente } from './github.js';
 
 const CLAVE = 'compra:conexion';
+const INVITACION = 'compra:invitacion';
 const ARCHIVO = 'lista.json';
 const CADA = 15_000; // Mientras se está mirando. Si no hay cambios, GitHub no lo cuenta como petición.
 const INTENTOS = 6;
@@ -103,6 +105,7 @@ export async function conectar({ repo, llave }, confirmarMezcla) {
   almacen.prepararPara(info.full_name, Boolean(anterior));
   const nueva = { repo: info.full_name, llave };
   localStorage.setItem(CLAVE, JSON.stringify(nueva));
+  localStorage.removeItem(INVITACION);
   usarConexion(nueva);
   if (enCurso) await enCurso;
   await sincronizar();
@@ -111,6 +114,7 @@ export async function conectar({ repo, llave }, confirmarMezcla) {
 
 export function desconectar() {
   localStorage.removeItem(CLAVE);
+  localStorage.removeItem(INVITACION);
   usarConexion(null);
 }
 
@@ -271,28 +275,111 @@ async function borrarFotosSobrantes(gh, sigo) {
   if (sigo()) almacen.guardarFotosPorBorrar(cola);
 }
 
-// --- Invitaciones ---
-// Los datos van detrás de «#», la parte de la dirección que el navegador no envía a ningún servidor.
+// --- Lo que hay en GitHub ---
 
-export function enlaceInvitacion() {
-  const codigo = aBase64(JSON.stringify([conexion.repo, conexion.llave]))
-    .replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
-  return `${location.origin}${location.pathname}#unir=${codigo}`;
+/** { kb, fotos }: lo que ocupa el repositorio, con su historial, y cuántas fotos hay ahora. */
+export async function espacio() {
+  const gh = cliente(conexion);
+  const [{ size }, carpeta] = await Promise.all([gh.repositorio(), gh.carpeta('fotos')]).catch((e) => {
+    throw traducir(e);
+  });
+  return { kb: size, fotos: carpeta.size };
 }
 
-/** Devuelve { repo, llave }, o null si el texto no es una invitación. */
-export function leerInvitacion(texto) {
-  const codigo = texto.match(/#unir=([\w-]+)/)?.[1];
-  if (!codigo) return null;
+/**
+ * Lo que había entre dos momentos, como una copia de seguridad, o null si aún no había nada. Se junta cómo
+ * estaba al final con cómo estaba al principio: así también sale lo que se borró entre medias.
+ */
+export async function deEntonces(desde, hasta) {
+  const gh = cliente(conexion);
   try {
-    const datos = JSON.parse(atob(codigo.replaceAll('-', '+').replaceAll('_', '/')));
-    if (!Array.isArray(datos)) return null;
-    const [nombre, llave] = datos;
-    const repo = typeof nombre === 'string' && leerRepo(nombre);
-    return repo && typeof llave === 'string' && llave.trim() ? { repo, llave: llave.trim() } : null;
+    const todas = await Promise.all([hasta, desde].map((fecha) => gh.versionDe(ARCHIVO, fecha)));
+    const versiones = [...new Set(todas.filter(Boolean))];
+    const textos = await Promise.all(versiones.map((version) => gh.leer(ARCHIVO, undefined, version)));
+    const { claves } = almacen.leerEstado();
+    const leidas = [];
+    for (const { texto } of textos) if (texto) leidas.push((await abrir(leerCopia(texto).datos, claves)).datos);
+    if (!leidas.length) return null;
+    const deFotos = async (f) => {
+      for (const version of versiones) {
+        const hay = await f(version).catch((e) => {
+          throw traducir(e);
+        });
+        if (hay) return hay;
+      }
+      return null;
+    };
+    return {
+      datos: juntar(...leidas),
+      foto: (archivo) => deFotos((version) => gh.descargar(`fotos/${archivo}.jpg`, version)),
+      /** Las que había entonces y ya no están. */
+      async archivos() {
+        const [ahora, ...antes] = await Promise.all(['HEAD', ...versiones].map((version) => gh.carpeta('fotos', version))).catch((e) => {
+          throw traducir(e);
+        });
+        const nombres = antes.flatMap((carpeta) => [...carpeta.keys()]).filter((nombre) => !ahora.has(nombre));
+        return [...new Set(nombres)].map((nombre) => nombre.replace(/\.jpg$/, ''));
+      },
+    };
+  } catch (e) {
+    throw traducir(e);
+  }
+}
+
+// --- Invitaciones ---
+// Los datos van detrás de «#», la parte de la dirección que el navegador no envía a ningún servidor. Van
+// cifrados con un código que se manda aparte: con el enlace solo no se puede hacer nada.
+
+const CIFRAS = 12; // Con lo que cuesta probar cada uno, a ciegas se tardaría años.
+const soloCifras = (codigo) => codigo.replace(/\D/g, '');
+
+/** { codigo, enlace }. Son los mismos mientras no cambie la llave, para poder volver a mirarlos. */
+export async function invitar() {
+  let guardada;
+  try {
+    guardada = JSON.parse(localStorage.getItem(INVITACION));
+  } catch {
+    // Se hace otra.
+  }
+  if (!guardada?.codigo || !guardada.sello) {
+    const { repo, llave } = conexion;
+    const codigo = cifras(CIFRAS);
+    guardada = { codigo, sello: await sellar(JSON.stringify([repo, llave]), codigo) };
+    if (conexion?.llave !== llave || conexion.repo !== repo) throw new Error('La conexión ha cambiado. Vuelve a intentarlo.');
+    localStorage.setItem(INVITACION, JSON.stringify(guardada));
+  }
+  // Acaba en «.fin» para notar si ha llegado cortado.
+  return { codigo: guardada.codigo.replace(/(\d{4})(?=\d)/g, '$1 '), enlace: `${location.origin}${location.pathname}#unir=${guardada.sello}.fin` };
+}
+
+/** { sello }, que hay que abrir con su código; { repo, llave }, de las que se mandaban antes; o null si no es una invitación. */
+export function leerInvitacion(texto) {
+  const sello = texto.match(/#unir=(c1\.[\w-]{22}\.[\w-]+)\.fin/)?.[1];
+  if (sello) return { sello };
+  const datos = texto.match(/#unir=([\w-]+)/)?.[1];
+  if (!datos) return null;
+  try {
+    return conDatos(atob(datos.replaceAll('-', '+').replaceAll('_', '/')));
   } catch {
     return null;
   }
+}
+
+function conDatos(texto) {
+  const datos = JSON.parse(texto);
+  if (!Array.isArray(datos)) return null;
+  const [nombre, llave] = datos;
+  const repo = typeof nombre === 'string' && leerRepo(nombre);
+  return repo && typeof llave === 'string' && llave.trim() ? { repo, llave: llave.trim() } : null;
+}
+
+export async function abrirInvitacion(sello, codigo) {
+  const escrito = soloCifras(codigo);
+  if (escrito.length !== CIFRAS) throw new Error(`El código tiene ${CIFRAS} cifras. Has escrito ${escrito.length}.`);
+  const texto = await abrirSello(sello, escrito).catch(() => {
+    throw new Error('Ese código no es el de esta invitación. Compruébalo con quien te la ha mandado.');
+  });
+  return conDatos(texto);
 }
 
 /** Admite «usuario/repo» o la dirección completa de GitHub. */

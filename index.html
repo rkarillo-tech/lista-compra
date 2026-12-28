@@ -52,6 +52,7 @@
         </div>
       </div>
       <div id="columnas" class="columnas"></div>
+      <button type="button" class="discreto pedir-ayuda">Ayuda y ejemplos</button>
     </section>
 
     <section id="vista-futuras" aria-label="Futuras compras" hidden>
@@ -358,7 +359,12 @@
     <div id="conectada">
       <p id="resumen-conexion"></p>
       <button type="button" id="invitar" class="principal ancho">Enviar invitación</button>
-      <p class="ayuda">El enlace lleva dentro la llave de la lista: quien lo tenga puede verla y cambiarla. Mándalo solo a quien compre contigo.</p>
+      <div id="invitacion" hidden>
+        <p>Hacen falta las dos cosas. Manda <b>cada una por un sitio</b>, por ejemplo el enlace por WhatsApp y el código de palabra.</p>
+        <button type="button" id="mandar-enlace" class="principal ancho">1. Enviar el enlace</button>
+        <p class="codigo"><span>2. Decirle el código</span><b></b><button type="button" id="copiar-codigo" class="discreto">Copiar</button></p>
+      </div>
+      <p class="ayuda">Quien tenga el enlace y el código puede ver la lista y cambiarla. Dáselos solo a quien compre contigo.</p>
       <button type="button" id="desconectar" class="discreto">Desconectar este dispositivo</button>
     </div>
 
@@ -393,11 +399,156 @@
     </div>
   </dialog>
 
+  <dialog id="d-ayuda" aria-labelledby="t-ayuda">
+    <header>
+      <h2 id="t-ayuda">Ayuda</h2>
+      <button type="button" class="icono cerrar" aria-label="Cerrar">×</button>
+    </header>
+    <p class="ayuda">Toca lo que quieras hacer.</p>
+
+    <details data-de="compra">
+      <summary>Apuntar lo que falta</summary>
+      <p>Escribe como lo dirías. La cantidad se separa sola:</p>
+      <dl class="ejemplo" id="ejemplos-cantidad">
+        <div><dt>3 tomates</dt><dd>Tomates <b>×3</b></dd></div>
+        <div><dt>1,5 kg de naranjas</dt><dd>Naranjas <b>1,5 kg</b></dd></div>
+        <div><dt>Pan x2</dt><dd>Pan <b>×2</b></dd></div>
+      </dl>
+      <p>¿Te han mandado la lista por WhatsApp? Cópiala y pégala en «Añadir…»: cada línea será un artículo.</p>
+      <p>En la tienda, toca cada cosa al echarla al carro. Al acabar, <b>Quitar</b> limpia lo comprado y lo recuerda para sugerírtelo otro día.</p>
+      <p>Para cambiar la cantidad, el precio o la tienda, toca el lápiz <span data-dibujo="#lapiz"></span> del artículo.</p>
+    </details>
+
+    <details>
+      <summary>Comprar en el orden de la tienda</summary>
+      <p>Toca las flechas <span data-dibujo=".ordenar"></span> de la lista y arrastra cada cosa a su sitio. El orden se recuerda para la próxima compra.</p>
+      <p>Si la lista es larga, toca su lápiz <span data-dibujo="#lapiz"></span> y activa <b>Agrupar por pasillos</b>:</p>
+      <dl class="ejemplo">
+        <div><dt>Fruta y verdura</dt><dd>Naranjas, tomates</dd></div>
+        <div><dt>Lácteos y huevos</dt><dd>Leche, yogures</dd></div>
+        <div><dt>Limpieza y hogar</dt><dd>Lejía</dd></div>
+      </dl>
+      <p>Si algo sale en un pasillo que no es, cámbialo con su lápiz. Solo hace falta una vez.</p>
+    </details>
+
+    <details>
+      <summary>Saber cuánto va a costar</summary>
+      <p>Pon el precio con el lápiz <span data-dibujo="#lapiz"></span> del artículo. Arriba verás el total de la lista y lo que llevas en el carro.</p>
+      <dl class="ejemplo" id="ejemplos-precio">
+        <div><dt>Leche, 6 a 0,95 €</dt><dd><b>5,70 €</b></dd></div>
+        <div><dt>Naranjas, 1,5 kg a 1,80 €</dt><dd><b>2,70 €</b></dd></div>
+      </dl>
+      <p>El último precio de cada cosa se recuerda, así que no tendrás que escribirlo siempre.</p>
+    </details>
+
+    <details data-de="futuras">
+      <summary>Guardar ideas para más adelante</summary>
+      <p><b>Futuras</b> es para lo que no corre prisa. Puedes tener una lista para cada cosa:</p>
+      <dl class="ejemplo">
+        <div><dt>Viajes</dt><dd>Maleta, guía de Roma</dd></div>
+        <div><dt>Regalos</dt><dd>Bufanda para Luis</dd></div>
+        <div><dt>Casa</dt><dd>Lámpara del salón</dd></div>
+      </dl>
+      <p>Haz una foto con la cámara, elige una de la galería o pega el enlace de una tienda.</p>
+      <p>Cuando toque comprarlo, ábrelo y elige una tienda: pasará a esa lista.</p>
+      <button type="button" class="boton" data-ir="futuras">Ir a Futuras</button>
+    </details>
+
+    <details>
+      <summary>Preparar algo que lleva varias cosas</summary>
+      <p>En Futuras, abre el artículo y añádelas en <b>Qué incluye</b>. Se marcan en la propia tarjeta:</p>
+      <div class="ejemplo">
+        <p><b>Cumpleaños de Ana</b></p>
+        <p>1 de 3</p>
+        <ul><li>✓ Tarta</li><li>Velas</li><li>Regalo</li></ul>
+      </div>
+      <p>También sirve para una maleta, una mudanza o el material del colegio.</p>
+      <button type="button" class="boton" data-ir="futuras">Ir a Futuras</button>
+    </details>
+
+    <details data-de="menu">
+      <summary>Planear las comidas y comprar lo que lleven</summary>
+      <p>En <b>Menú</b>, apunta qué se come cada día. Si pones los ingredientes, uno en cada línea, se pueden pasar todos a la compra. Lo que se repite se suma:</p>
+      <dl class="ejemplo">
+        <div><dt>Lunes, lentejas</dt><dd>400 g de lentejas<br>2 zanahorias</dd></div>
+        <div><dt>Miércoles, sopa</dt><dd>3 zanahorias<br>1 puerro</dd></div>
+        <div><dt>A la compra</dt><dd>Lentejas <b>400 g</b><br>Zanahorias <b>×5</b><br>Puerro</dd></div>
+      </dl>
+      <p>Antes de pasarlos puedes quitar lo que ya tengas en casa. Y si repites un plato otro día, se sugiere ya con sus ingredientes.</p>
+      <button type="button" class="boton" data-ir="menu">Ir al Menú</button>
+    </details>
+
+    <details>
+      <summary>No escribir siempre lo mismo</summary>
+      <p>Las <b>Listas modelo</b> guardan lo que compras junto, para añadirlo de un toque:</p>
+      <dl class="ejemplo">
+        <div><dt>Compra del mes</dt><dd>Leche, arroz, aceite, papel…</dd></div>
+        <div><dt>Barbacoa</dt><dd>Carne, pan, carbón, hielo</dd></div>
+        <div><dt>Maleta</dt><dd>Cargador, neceser, bañador</dd></div>
+      </dl>
+      <p>Haz la lista una vez, toca <b>Listas modelo</b> y ponle un nombre. La próxima vez, toca <b>Añadir</b>: solo entra lo que falte.</p>
+    </details>
+
+    <details>
+      <summary>Compartirla, o verla también en el ordenador</summary>
+      <p>Toca <b>Compartir</b> y luego <b>Enviar invitación</b>. Hay que mandar dos cosas, cada una por un sitio:</p>
+      <dl class="ejemplo">
+        <div><dt>El enlace</dt><dd>Por WhatsApp</dd></div>
+        <div><dt>El código, de 12 cifras</dt><dd>De palabra, o por teléfono</dd></div>
+      </dl>
+      <p>Así, si el enlace acaba en otras manos, no sirve de nada. Para verla en tu ordenador, mándate el enlace y escribe allí el código. En cada aparato se hace una sola vez.</p>
+      <p>Lo que cambie uno les llega a los demás en unos segundos. Si pones tu nombre en Ajustes, sabrán qué has añadido tú:</p>
+      <div class="ejemplo"><p><b>Ana ha añadido a Mercadona</b></p><p>Huevos ×12</p></div>
+      <p>Quien se una verá todas las listas que no tengan contraseña. Invita solo a quien compre contigo.</p>
+      <button type="button" class="boton" data-ir="compartir">Abrir Compartir</button>
+    </details>
+
+    <details>
+      <summary>Esconder una lista, por ejemplo de regalos</summary>
+      <p>Ponle contraseña. Los demás verán que la lista existe, pero no lo que hay:</p>
+      <dl class="ejemplo">
+        <div><dt>Tú</dt><dd>Regalos: bufanda, reloj</dd></div>
+        <div><dt>Los demás</dt><dd>Regalos <span data-dibujo="#llave-cerrada"></span></dd></div>
+      </dl>
+      <p>Dísela solo a quien deba verla. En cada aparato se escribe una vez.</p>
+      <p><b>Apúntala en un sitio seguro: si se olvida, nadie puede recuperar la lista.</b></p>
+      <p>Para una lista que ya tienes, toca su lápiz <span data-dibujo="#lapiz"></span> y <b>Poner contraseña</b>.</p>
+      <button type="button" class="boton" data-ir="candado">Crear una lista con contraseña</button>
+    </details>
+
+    <details>
+      <summary>Recuperar algo borrado sin querer</summary>
+      <p>Al borrar sale un aviso con <b>Deshacer</b> durante unos segundos.</p>
+      <p>Si ya no está y compartes la lista, en Ajustes toca <b>Recuperar de otro día</b>. Elige uno en el que aún estuviera, marca lo que quieras y vuelve, con su foto:</p>
+      <dl class="ejemplo">
+        <div><dt>✓ Viajes</dt><dd>Ahora no está · 8 cosas</dd></div>
+        <div><dt>Mercadona</dt><dd>2 cosas que ya no están</dd></div>
+      </dl>
+      <p>Lo que tienes ahora no se borra.</p>
+      <p>Si no la compartes, o por si un día pierdes la cuenta de GitHub, usa <b>Guardar copia</b> de vez en cuando, por ejemplo cada mes.</p>
+      <button type="button" class="boton" data-ir="copias">Ir a recuperar</button>
+    </details>
+
+    <details>
+      <summary>Mandar algo desde otra aplicación</summary>
+      <p>En un móvil Android con la aplicación instalada, toca <b>Compartir</b> en el navegador, en una tienda o en la galería, y elige <b>Compra</b>. El producto llega a Futuras con su enlace o su foto.</p>
+      <p>En el iPhone, copia el enlace y pégalo en Futuras. En un ordenador, copia una imagen y pégala allí con Ctrl + V.</p>
+    </details>
+
+    <details>
+      <summary>Tenerla en el móvil y usarla sin cobertura</summary>
+      <p>En <b>Android</b>, abre el menú ⋮ de Chrome y toca <b>Añadir a pantalla de inicio</b>. En el <b>iPhone</b>, toca Compartir en Safari y luego <b>Añadir a pantalla de inicio</b>.</p>
+      <p>Sin cobertura funciona igual. Lo que cambies se envía solo cuando vuelva.</p>
+      <p>Cuando salga <b>Hay versión nueva</b>, toca <b>Actualizar</b>. No se pierde nada.</p>
+    </details>
+  </dialog>
+
   <dialog id="d-ajustes" aria-labelledby="t-ajustes">
     <header>
       <h2 id="t-ajustes">Ajustes</h2>
       <button type="button" class="icono cerrar" aria-label="Cerrar">×</button>
     </header>
+    <button type="button" class="boton ancho pedir-ayuda">Ayuda y ejemplos</button>
     <form id="f-ajustes">
       <label class="campo">Tu nombre
         <input name="nombre" maxlength="20" autocomplete="given-name" enterkeyhint="done" placeholder="Para que los demás sepan qué añades">
@@ -436,11 +587,20 @@
     </form>
     <p class="ayuda">El color de cada tienda y de cada lista de Futuras lo veis todos. Lo demás solo cambia en este dispositivo.</p>
     <section id="copias">
+      <div id="de-github">
+        <h3>Recuperar algo borrado</h3>
+        <p class="ayuda">GitHub guarda cómo estaba todo cada día. Elige uno y verás lo que había y ahora no está.</p>
+        <button type="button" id="otro-dia" class="boton">Recuperar de otro día</button>
+      </div>
       <h3>Copia de seguridad</h3>
       <p class="ayuda">Un archivo con las listas, el menú y las fotos, para guardarlo donde quieras. De una copia puedes recuperar lo que se haya perdido, sin borrar lo que tengas ahora.</p>
       <button type="button" id="guardar-copia" class="boton">Guardar copia</button>
-      <label class="boton"><input type="file" accept=".json,application/json" id="abrir-copia">Recuperar…</label>
+      <label class="boton"><input type="file" accept=".json,application/json" id="abrir-copia">Recuperar de una copia</label>
       <p class="error" role="alert" hidden></p>
+      <div id="espacio">
+        <h3>Espacio en GitHub</h3>
+        <p class="ayuda" role="status"></p>
+      </div>
     </section>
     <details id="olvidar">
       <summary>Sugerencias al escribir</summary>
@@ -452,10 +612,21 @@
   <dialog id="d-recuperar" aria-labelledby="t-recuperar">
     <form>
       <header>
-        <h2 id="t-recuperar">Recuperar de una copia</h2>
+        <h2 id="t-recuperar"></h2>
         <button type="button" class="icono cerrar" aria-label="Cerrar">×</button>
       </header>
-      <p id="de-cuando" class="ayuda"></p>
+      <fieldset id="que-dia">
+        <legend>¿De qué día?</legend>
+        <div class="opciones">
+          <label><input type="radio" name="dia" value="1">Ayer</label>
+          <label><input type="radio" name="dia" value="7">Hace una semana</label>
+          <label><input type="radio" name="dia" value="30">Hace un mes</label>
+          <label><input type="radio" name="dia" value="">Otro día</label>
+        </div>
+        <label class="campo">Elige el día<input name="fecha" type="date" min="2020-01-01"></label>
+      </fieldset>
+      <p id="de-cuando" class="ayuda" role="status"></p>
+      <p class="error" role="alert" hidden></p>
       <ul class="elegir"></ul>
       <footer><button class="principal">Recuperar</button></footer>
     </form>
@@ -468,6 +639,9 @@
         <button type="button" class="icono cerrar" aria-label="Cerrar">×</button>
       </header>
       <p id="texto-unirse"></p>
+      <label class="campo" id="pide-codigo">Código
+        <input name="codigo" required inputmode="numeric" autocomplete="off" maxlength="20" placeholder="12 cifras">
+      </label>
       <p class="error" role="alert" hidden></p>
       <footer><button class="principal">Unirme</button></footer>
     </form>

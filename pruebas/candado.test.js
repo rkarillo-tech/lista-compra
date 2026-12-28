@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { abre, abrir, cerrar, cifrarFoto, claveDe, descifrarFoto, nuevaFoto, nuevoCandado, partirFoto } from '../js/candado.js';
+import { abrirSello, cifras, sellar, abre, abrir, cerrar, cifrarFoto, claveDe, descifrarFoto, nuevaFoto, nuevoCandado, partirFoto } from '../js/candado.js';
 import { escribirArchivo, iguales, leerArchivo } from '../js/fusion.js';
 
 const candado = nuevoCandado();
@@ -91,4 +91,30 @@ test('una foto cifrada lleva su clave en el nombre, y no en el de su archivo', a
   assert.notDeepEqual(new Uint8Array(await cifrada.arrayBuffer()).slice(12, 14), new Uint8Array([255, 216]));
   assert.deepEqual(await (await descifrarFoto(cifrada, suya)).arrayBuffer(), await original.arrayBuffer());
   assert.deepEqual(partirFoto('mabc12'), { archivo: 'mabc12', clave: undefined });
+});
+
+test('un texto sellado solo se abre con su código', async () => {
+  const sello = await sellar('["demo/lista","llave ñ"]', '123456789012');
+  assert.match(sello, /^c1\.[\w-]{22}\.[\w-]+$/);
+  assert.equal(await abrirSello(sello, '123456789012'), '["demo/lista","llave ñ"]');
+  await assert.rejects(abrirSello(sello, '123456789013'));
+  await assert.rejects(abrirSello(`${sello.slice(0, -4)}AAAA`, '123456789012'));
+});
+
+test('el código son cifras al azar, y salen todas', () => {
+  const muchas = Array.from({ length: 300 }, () => cifras(12));
+  assert.ok(muchas.every((c) => /^\d{12}$/.test(c)));
+  assert.equal(new Set(muchas).size, 300);
+  const veces = Array.from({ length: 10 }, (_, n) => muchas.join('').split(String(n)).length - 1);
+  assert.ok(Math.min(...veces) > 270 && Math.max(...veces) < 460, veces.join());
+});
+
+test('mirar una versión antigua no hace que se vuelva a cifrar la de ahora', async () => {
+  const antes = await cerrar(datos(), claves);
+  const nuevos = datos();
+  nuevos.articulos.otro = { lista: 'r', texto: 'Otro regalo', creado: 9 };
+  const ahora = await cerrar(nuevos, claves);
+  assert.notEqual(antes.listas.r.cerrada, ahora.listas.r.cerrada);
+  await abrir(antes, claves);
+  assert.equal((await cerrar(nuevos, claves)).listas.r.cerrada, ahora.listas.r.cerrada);
 });

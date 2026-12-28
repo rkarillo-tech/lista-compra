@@ -392,7 +392,7 @@ export async function abrirLista(id, contrasena) {
   if (!(await abre({ cerrada }, clave))) return false;
   await rehacer(async (local, base) => {
     const claves = { ...estado.claves, [candado]: clave };
-    const [{ datos: abierto }, { datos: baseAbierta }] = [await abrir(local, claves), await abrir(base, claves)];
+    const [{ datos: abierto }, { datos: baseAbierta }] = [await abrir(local, claves, local), await abrir(base, claves, base)];
     const { [id]: suyos, ...sueltos } = estado.sueltos;
     Object.assign(abierto.articulos, suyos);
     return { local: abierto, base: baseAbierta, claves, sueltos };

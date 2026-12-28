@@ -604,12 +604,50 @@ legend { font-size: .875rem; color: var(--gris); margin-bottom: 6px; }
 #d-candado h3, #copias h3 { margin-bottom: 4px; font-size: 1.0625rem; }
 #con-candado { margin-bottom: 20px; border-bottom: 1px solid var(--linea); }
 
+/* Ayuda */
+
+.pedir-ayuda.discreto { align-self: flex-start; margin: 8px var(--margen) 24px; text-decoration: underline; text-underline-offset: 3px; }
+#d-ayuda > .ayuda { margin-bottom: 12px; }
+#d-ayuda summary { padding: 6px 0; gap: 12px; }
+#d-ayuda details p { margin-bottom: 10px; }
+#d-ayuda svg { width: 1.2em; height: 1.2em; vertical-align: -.25em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+#d-ayuda .llave { margin: 0; }
+.ejemplo { margin: 0 0 12px; padding: 4px 14px; border-radius: 10px; background: var(--campo); overflow-wrap: anywhere; }
+dl.ejemplo > div { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 9px 0; }
+dl.ejemplo > div + div { border-top: 1px solid var(--linea); }
+.ejemplo dd { margin: 0; }
+.ejemplo:not(dl) { padding: 12px 14px; }
+#d-ayuda .ejemplo p { margin: 0; }
+.ejemplo ul { margin: 0; padding: 0; list-style: none; }
+
 /* Ajustes */
 
+#d-ajustes > .pedir-ayuda { margin: 0 0 16px; }
 #copias { padding: 16px 0 20px; border-top: 1px solid var(--linea); }
 #copias .ayuda { margin: 4px 0 10px; }
 #copias .boton { margin: 0 6px 6px 0; }
 #copias .error { margin: 8px 0 0; }
+#copias h3:not(:first-child), #espacio, #de-github { margin-top: 20px; }
+#de-github:first-child { margin-top: 0; }
+#de-github { margin-bottom: 20px; }
+
+/* Recuperar */
+
+#que-dia { margin-bottom: 12px; }
+#que-dia .campo { margin: 12px 0 0; }
+#d-recuperar .elegir > li { border-bottom: 1px solid var(--linea); }
+#d-recuperar .elegir > li > label { border: 0; }
+#d-recuperar details { border: 0; padding: 0 0 8px 38px; }
+#d-recuperar summary { min-height: 44px; font-size: .9375rem; font-weight: 400; color: var(--gris); }
+#d-recuperar details label:last-child { border: 0; }
+.elegir input:indeterminate { background: var(--tinta); border-color: var(--tinta); }
+.elegir input:indeterminate::before { content: ""; width: 12px; height: 2px; background: var(--papel); }
+
+/* Invitación */
+
+.codigo { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 12px 0; padding: 10px 14px; border-radius: 10px; background: var(--campo); }
+.codigo span { width: 100%; font-weight: 600; }
+.codigo b { flex: 1; font-size: 1.375rem; font-variant-numeric: tabular-nums; white-space: nowrap; user-select: all; }
 
 /* Nunca tapa la cabecera: es una de las cosas que se cambian aquí. */
 #d-ajustes { max-height: calc(100dvh - var(--alto-barra) - 8px); }
@@ -677,7 +715,7 @@ ol a { font-weight: 600; }
 
 @media (max-width: 759px) {
   body:has(.activa .habituales:not([hidden])) .aviso { bottom: calc(136px + env(safe-area-inset-bottom)); }
-  .lista:not(.activa), .nueva-columna, .dentro .inicio, #vista-compra:not(.dentro) .columnas { display: none; }
+  .lista:not(.activa), .nueva-columna, .dentro :is(.inicio, .pedir-ayuda), #vista-compra:not(.dentro) .columnas { display: none; }
 }
 
 @media (min-width: 760px) {
