@@ -18,6 +18,23 @@ const aTexto = (bytes) => {
   return btoa(binario).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
 };
 
+const MINIMO = 8;
+const SOLO_CIFRAS = 12; // Con menos se prueban todas en poco tiempo, por lento que sea probar cada una.
+const SEGUIDAS = ['abcdefghijklmnñopqrstuvwxyz', 'abcdefghijklmnopqrstuvwxyz', 'qwertyuiopasdfghjklñzxcvbnm', 'qwertyuiopasdfghjklzxcvbnm', '01234567890123456789'];
+const CORRIENTES = ['contraseña', 'contrasena', 'password', 'passw0rd', 'secreta', 'secreto', 'tequiero', 'iloveyou', 'hola', 'lista', 'listacompra', 'compra', 'familia', 'casa', 'admin', 'qwerty'];
+
+/** Por qué no vale esa contraseña, o null si vale. Las que ya están puestas siguen sirviendo para abrir. */
+export function pegaDe(contrasena) {
+  const escrita = contrasena.trim().normalize('NFC').toLowerCase();
+  if (escrita.length < MINIMO) return `Que tenga al menos ${MINIMO} letras o números.`;
+  if (/^\d+$/.test(escrita) && escrita.length < SOLO_CIFRAS) return 'Solo con números es fácil de adivinar. Añade alguna palabra.';
+  const reves = [...escrita].reverse().join('');
+  const sinAdornos = escrita.replace(/[^a-zñ0]+/g, '');
+  const facil = new Set(escrita).size < 5 || SEGUIDAS.some((s) => s.includes(escrita) || s.includes(reves))
+    || CORRIENTES.includes(escrita) || CORRIENTES.includes(sinAdornos) || CORRIENTES.includes(sinAdornos.replace(/0+$/, ''));
+  return facil ? 'Es fácil de adivinar. Mejor varias palabras que no tengan que ver.' : null;
+}
+
 export const nuevoCandado = () => `${VERSION}.${aTexto(azar(16))}`;
 
 export async function claveDe(candado, contrasena) {
@@ -68,16 +85,31 @@ const copiar = (datos) => Object.fromEntries(Object.entries(datos).map(([parte, 
  * `datos` son los de una copia o de otro día.
  */
 export async function abrir(datos, claves, respaldo) {
+  // Lo recuperado de una copia lleva los mismos ids que lo que sigue en la lista de ahora. En todos los
+  // dispositivos salen los mismos ids nuevos.
+  const conOtroId = (id, lista) => `${id}-${lista}`.slice(-60);
   const salida = copiar(datos);
   let sinCerrar = false;
   for (const [id, lista] of Object.entries(datos.listas)) {
-    const { candado, cerrada, ...resto } = lista;
+    const { candado, cerrada, copia, ...resto } = lista;
     if (!cerrada || !claves[candado]) continue;
     const sueltos = Object.entries(datos.articulos).filter(([, a]) => a.lista === id);
     sinCerrar ||= sueltos.length > 0;
     let dentro;
     try {
-      dentro = leerContenido(await leer(id, cerrada, claves[candado], Boolean(respaldo)), id);
+      const leido = leerContenido(await leer(id, cerrada, claves[candado], Boolean(respaldo)), id);
+      dentro = { articulos: {}, habituales: {} };
+      for (const parte of ['articulos', 'habituales']) {
+        for (const [clave, registro] of Object.entries(leido[parte])) {
+          const otro = salida[parte]?.[clave];
+          const repetido = otro && otro.lista !== id;
+          if (copia || repetido) sinCerrar = true;
+          // Está a la vista en otra lista: se movió allí mientras esta estaba cerrada.
+          if (!copia && repetido && !datos.listas[otro.lista]?.candado) continue;
+          dentro[parte][copia || repetido ? conOtroId(clave, id) : clave] = registro;
+        }
+      }
+      sinCerrar ||= Boolean(copia);
     } catch {
       if (respaldo?.listas[id]?.candado !== candado || respaldo.listas[id].cerrada) continue;
       dentro = { articulos: deLista(respaldo.articulos, id), habituales: deLista(respaldo.habituales, id) };

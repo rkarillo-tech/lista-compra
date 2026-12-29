@@ -157,7 +157,7 @@ const dibujo = (plantilla) => $(plantilla).content.firstElementChild.cloneNode(t
 const lapiz = () => dibujo('#lapiz');
 const llave = (l) => l.candado && dibujo(l.cerrada ? '#llave-cerrada' : '#llave-abierta');
 const secciones = new Map(); // id de lista -> <section>
-const firmas = new WeakMap(); // <ul> -> contenido pintado, para no repetirlo
+let firmas = new WeakMap(); // <ul> -> contenido pintado, para no repetirlo
 
 function pintar() {
   if (arrastrando) return; // Al soltar se pinta lo que haya llegado mientras tanto.
@@ -191,7 +191,7 @@ function pintar() {
     marcarColor(almacen.datos().listas[listaEditada]?.color);
     campoAgrupar.checked = Boolean(almacen.datos().listas[listaEditada]?.agrupar);
   }
-  if (dCandado.open && !estaAbierta(listaDelCandado)) dCandado.close(); // La ha borrado otra persona, o le ha cambiado la contraseña.
+  if (dCandado.open && !porCrear && !estaAbierta(listaDelCandado)) dCandado.close(); // La ha borrado otra persona, o le ha cambiado la contraseña.
   if (dModelos.open) pintarModelos();
   animar(antes);
   recuperarFoco(foco);
@@ -309,6 +309,7 @@ function pintarLlave(raiz, l) {
   $('.encabezado .llave', raiz)?.remove();
   if (l.candado) $('.etiqueta', raiz).after(llave(l));
   const formulario = $('form.cerrada', raiz);
+  $('.retenidos', formulario).hidden = !almacen.retenidos().some(({ id }) => id === l.id);
   if (formulario.dataset.lista === l.id) return;
   formulario.dataset.lista = l.id; // En Futuras, el mismo sirve para todas.
   formulario.reset();
@@ -350,7 +351,7 @@ async function conEspera(formulario, texto, f) {
 }
 
 const estaAbierta = (id) => almacen.buscarLista(id)?.cerrada === false;
-const estaProtegida = (id) => Boolean(almacen.datos().listas[id]?.candado);
+const estaProtegida = almacen.tieneCandado;
 
 function quitarComprado(lista) {
   const borrado = almacen.quitarComprado(lista);
@@ -508,11 +509,21 @@ function imagen(id) {
   return img;
 }
 
+/** De qué web es una dirección, o null si no lo es. `URL.canParse` no está en navegadores de hace pocos años. */
+function webDe(texto) {
+  if (!/^https?:\/\//.test(texto)) return null;
+  try {
+    return new URL(texto).hostname.replace(/^www\./, '');
+  } catch {
+    return null;
+  }
+}
+
 /** Convierte las direcciones web de una nota en enlaces cortos. */
 function conEnlaces(nota) {
   return nota.split(/(https?:\/\/[^\s]+)/).filter(Boolean).map((trozo) => {
-    if (!/^https?:\/\//.test(trozo) || !URL.canParse(trozo)) return trozo;
-    return el('a', { href: trozo, target: '_blank', rel: 'noopener noreferrer' }, new URL(trozo).hostname.replace(/^www\./, ''));
+    const web = webDe(trozo);
+    return web ? el('a', { href: trozo, target: '_blank', rel: 'noopener noreferrer' }, web) : trozo;
   });
 }
 
@@ -696,6 +707,7 @@ let relojAviso;
 let hayVersionNueva = false;
 
 function avisar(texto, hacer, boton = 'Deshacer') {
+  ($('dialog[open]') ?? document.body).append(aviso); // Con una ventana abierta, lo de fuera de ella queda tapado.
   aviso.replaceChildren(texto, hacer
     ? el('button', { type: 'button', onclick: () => { quitarAviso(); hacer(); } }, boton)
     : '');
@@ -709,6 +721,17 @@ function quitarAviso() {
   aviso.hidden = true;
   if (hayVersionNueva) avisarVersion();
 }
+
+// Si algo no cabe en el dispositivo se dice, y la pantalla vuelve a lo que de verdad está guardado. Las ventanas
+// se cierran después de guardar: así, lo escrito sigue ahí.
+function alFallar(error) {
+  if (!(error instanceof almacen.ErrorSinSitio)) return;
+  firmas = new WeakMap();
+  pintar();
+  avisar(error.message);
+}
+addEventListener('error', ({ error }) => alFallar(error));
+addEventListener('unhandledrejection', ({ reason }) => alFallar(reason));
 
 /** Se queda hasta que se pulsa. Si hay otro aviso puesto, espera su turno. */
 function avisarVersion() {
@@ -1015,19 +1038,21 @@ fArticulo.onsubmit = async (e) => {
     ...Object.fromEntries(Object.keys(camposDePartes(partesDe(original))).map((campo) => [campo, undefined])), // Las que se han quitado.
     ...camposDePartes(editando.partes),
   };
-  dArticulo.close();
+  $('.principal', fArticulo).disabled = false; // Si no se puede guardar, hay que poder intentarlo otra vez.
   if (!original.id) {
     const { lista: destino, texto: nombre, ...extra } = campos;
     almacen.anadir(destino, nombre, extra);
+    dArticulo.close();
     if (campos.lista !== original.lista) avisar(`Añadido en ${sitio(campos.lista)}`);
     return;
   }
   // Solo lo que ha cambiado, para no pisar lo que otra persona haya tocado mientras tanto.
   for (const clave of Object.keys(campos)) if (campos[clave] === original[clave]) delete campos[clave];
-  if (!Object.keys(campos).length) return;
+  if (!Object.keys(campos).length) return dArticulo.close();
   if (campos.lista) campos.hecho = false;
   const { id, ...respaldo } = original;
   almacen.editar(id, campos, respaldo);
+  dArticulo.close();
   if (campos.lista) avisar(`Ahora está en ${sitio(campos.lista)}`);
 };
 
@@ -1089,19 +1114,34 @@ $('form', dLista).onsubmit = (e) => {
   e.preventDefault();
   const nombre = campoNombre.value.trim();
   if (!nombre) return campoNombre.focus();
-  dLista.close();
-  if (!listaEditada) {
-    const id = crearLista(nombre, campoColor.value, deFuturas, campoAgrupar.checked);
-    if (campoCandado.checked) abrirCandado(id);
+  if (listaEditada) {
+    if (nombre !== nombreAntes) almacen.editarLista(listaEditada, { nombre });
+    return dLista.close();
   }
-  else if (nombre !== nombreAntes) almacen.editarLista(listaEditada, { nombre });
+  const nueva = { nombre, color: campoColor.value, futura: deFuturas, agrupar: campoAgrupar.checked };
+  if (campoCandado.checked) return crearConCandado(nueva);
+  crearLista(nueva);
 };
 
-function crearLista(nombre, color, futura, porPasillos) {
-  const id = almacen.crearLista(nombre, color, futura, porPasillos);
+function crearLista({ nombre, color, futura, agrupar }) {
+  const id = almacen.crearLista(nombre, color, futura, agrupar);
+  dLista.close();
+  irAAnadir(id, futura);
+  return id;
+}
+
+function irAAnadir(id, futura) {
   entrar(id);
   (futura ? $('#anadir-futura').elements.texto : $('.anadir input', secciones.get(id))).focus();
-  return id;
+}
+
+/** Primero la contraseña y luego la lista: si se cancela, no queda una sin ella. Si ya hay una que se llama así, se le pone a esa. */
+function crearConCandado(nueva) {
+  const hay = (nueva.futura ? almacen.futuras() : almacen.listas()).find((l) => !l.cerrada && normal(l.nombre) === normal(nueva.nombre));
+  dLista.close();
+  if (!hay) return abrirCandado(null, nueva);
+  entrar(hay.id);
+  abrirCandado(hay.id);
 }
 
 /** Botones para crear de un toque las listas habituales que aún no están. */
@@ -1109,12 +1149,9 @@ function sugerencias(futura = false) {
   const hay = new Set((futura ? almacen.futuras() : almacen.listas()).map((l) => normal(l.nombre)));
   return (futura ? SUGERENCIAS_FUTURAS : SUGERENCIAS).filter((nombre) => !hay.has(normal(nombre))).map((nombre) =>
     el('button', { type: 'button', onclick: () => {
-      const color = dLista.open ? campoColor.value : '';
-      const porPasillos = dLista.open && campoAgrupar.checked;
-      const conCandado = dLista.open && campoCandado.checked;
-      dLista.close();
-      const id = crearLista(nombre, color, futura, porPasillos);
-      if (conCandado) return abrirCandado(id);
+      const nueva = { nombre, color: dLista.open ? campoColor.value : '', futura, agrupar: dLista.open && campoAgrupar.checked };
+      if (dLista.open && campoCandado.checked) return crearConCandado(nueva);
+      const id = crearLista(nueva);
       avisar(`${nombre}: lista creada`, () => {
         if (almacen.articulosDe(id).length) return avisar('La lista ya tiene artículos. Puedes eliminarla desde el lápiz.');
         almacen.borrarLista(id);
@@ -1139,20 +1176,22 @@ $('#borrar-lista').onclick = () => {
 
 const dCandado = $('#d-candado');
 const fCandado = $('#f-candado');
-const MINIMO = 6;
 let listaDelCandado;
+let porCrear = null; // La lista nueva que espera a tener contraseña: { nombre, color, futura, agrupar }.
 conVer(fCandado);
 
-function abrirCandado(id) {
-  if (!estaAbierta(id)) return;
-  const { nombre, candado: tiene } = almacen.buscarLista(id);
+/** De la lista `id` o, si es null, de la `nueva` que se va a crear con ella. */
+function abrirCandado(id, nueva = null) {
+  if (!nueva && !estaAbierta(id)) return;
+  const { nombre, candado: tiene } = nueva ?? almacen.buscarLista(id);
   listaDelCandado = id;
+  porCrear = nueva;
   fCandado.reset();
   $('.error', fCandado).hidden = true;
   $('#t-candado').textContent = `Contraseña de ${nombre}`;
   $('#con-candado').hidden = $('h3', fCandado).hidden = !tiene;
-  $('#ya-visto').hidden = Boolean(tiene) || !sincro.leerEstado().repo || !almacen.articulosDe(id).length;
-  $('.principal', fCandado).textContent = tiene ? 'Cambiar contraseña' : 'Poner contraseña';
+  $('#ya-visto').hidden = Boolean(tiene || nueva) || !sincro.leerEstado().repo || !almacen.articulosDe(id).length;
+  $('.principal', fCandado).textContent = tiene ? 'Cambiar contraseña' : nueva ? 'Crear lista' : 'Poner contraseña';
   abrir(dCandado);
   if (!tiene) fCandado.elements.contrasena.focus();
 }
@@ -1161,12 +1200,18 @@ fCandado.onsubmit = async (e) => {
   e.preventDefault();
   const { contrasena, repetida } = fCandado.elements;
   const id = listaDelCandado;
+  const nueva = porCrear;
   let destino;
   const hecho = await conEspera(fCandado, 'Cifrando…', async () => {
-    if (contrasena.value.trim().length < MINIMO) throw new Error(`Que tenga al menos ${MINIMO} letras o números.`);
+    const pega = candado.pegaDe(contrasena.value);
+    if (pega) throw new Error(pega);
     if (contrasena.value.trim() !== repetida.value.trim()) throw new Error('No has escrito lo mismo las dos veces.');
     const nuevo = candado.nuevoCandado();
     const clave = await candado.claveDe(nuevo, contrasena.value);
+    if (nueva) {
+      if (dCandado.open && porCrear === nueva) destino = almacen.crearConCandado(nueva, nuevo, clave);
+      return;
+    }
     const cifradas = {};
     while (!destino) { // Si mientras se cifran las fotos llega otra, también.
       if (!estaAbierta(id)) throw new Error('Otra persona acaba de cambiar esta lista.');
@@ -1175,12 +1220,19 @@ fCandado.onsubmit = async (e) => {
       destino = almacen.ponerCandado(id, nuevo, clave, cifradas);
     }
   });
-  if (!hecho) return;
+  if (!hecho || !destino) return;
+  porCrear = null;
   fCandado.reset();
   if (dCandado.open) dCandado.close();
-  if (destino !== id) elegirFutura(destino);
+  if (nueva) irAAnadir(destino, nueva.futura);
+  else if (destino !== id) elegirFutura(destino);
   avisar(`${almacen.buscarLista(destino).nombre}: ya tiene contraseña`);
 };
+
+dCandado.addEventListener('close', () => {
+  if (porCrear) avisar(`${porCrear.nombre} no se ha creado: faltaba la contraseña`);
+  porCrear = null;
+});
 
 $('#candado-lista').onclick = () => {
   dLista.close();
@@ -1268,8 +1320,8 @@ function modelo({ id, nombre, articulos }) {
 }
 
 function usarModelo(id, nombre) {
-  dModelos.close();
   const { ids, deshacer } = almacen.usarModelo(id, listaDeModelos);
+  dModelos.close();
   if (!ids.length) return avisar(`Todo lo de ${nombre} ya estaba`);
   avisar(ids.length === 1 ? '1 artículo añadido' : `${ids.length} artículos añadidos`, deshacer);
   for (const nuevo of ids) resaltar($(`[data-id="${nuevo}"]`));
@@ -1279,8 +1331,9 @@ fModelo.onsubmit = (e) => {
   e.preventDefault();
   const nombre = fModelo.elements.nombre.value.trim();
   if (!nombre) return fModelo.elements.nombre.focus();
+  const deshacer = almacen.guardarModelo(nombre, listaDeModelos);
   dModelos.close();
-  avisar(`${nombre}: modelo guardado`, almacen.guardarModelo(nombre, listaDeModelos));
+  avisar(`${nombre}: modelo guardado`, deshacer);
 };
 
 // --- Menú ---
@@ -1490,12 +1543,12 @@ fPlato.onsubmit = (e) => {
     momento: momento.value,
     dia: dia.value,
   };
-  dPlato.close();
   // Solo lo que ha cambiado, para no pisar lo que otra persona haya tocado mientras tanto.
   if (id) for (const clave of Object.keys(campos)) if (campos[clave] === original[clave]) delete campos[clave];
-  if (!Object.keys(campos).length) return;
+  if (!Object.keys(campos).length) return dPlato.close();
   if (campos.dia) ui.semana = lunesDe(campos.dia); // Que se vea dónde ha quedado.
   almacen.ponerPlato(id, campos, original);
+  dPlato.close();
 };
 
 $('#quitar-plato').onclick = () => {
@@ -1578,9 +1631,9 @@ fCompra.onsubmit = (e) => {
   const elegidos = [...faltan, ...repasados].filter((i) => i.marcado);
   const platos = platosPorComprar().map((p) => p.id);
   const tienda = fCompra.elements.tienda.value || (elegidos.length ? almacen.crearLista(PRIMERA) : '');
+  const deshacer = almacen.pasarALaCompra(tienda, elegidos, platos);
   dCompra.close();
   localStorage.setItem('compra:destino', (destino = tienda));
-  const deshacer = almacen.pasarALaCompra(tienda, elegidos, platos);
   const cuantos = elegidos.length === 1 ? '1 artículo añadido' : `${elegidos.length} artículos añadidos`;
   avisar(elegidos.length ? `${cuantos} a ${almacen.buscarLista(tienda).nombre}` : 'Ingredientes repasados', deshacer);
 };
@@ -1592,6 +1645,12 @@ $('#pasar').onclick = abrirCompra;
 const dCompartir = $('#d-compartir');
 let invitacionHecha = null; // La que se está enseñando: { codigo, enlace }.
 const fConectar = $('#f-conectar');
+
+/** Lo que no se ha podido enviar porque a su lista le han cambiado la contraseña. */
+function sinEnviar() {
+  const nombres = almacen.retenidos().map(({ nombre }) => `«${nombre}»`);
+  return nombres.length ? `, menos lo que has cambiado en ${nombres.join(' y ')}: se enviará al abrirla con su contraseña nueva` : '';
+}
 
 function pintarEstado() {
   const { tipo, repo, hora, mensaje, revisarLlave } = sincro.leerEstado();
@@ -1611,7 +1670,7 @@ function pintarEstado() {
   $('#sin-conectar').hidden = tipo !== 'local' && !revisarLlave;
   $('#resumen-conexion').textContent = {
     pendiente: `Conectando con ${repo}…`,
-    'al-dia': `Guardada en ${repo}. Al día a las ${new Date(hora).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })}.`,
+    'al-dia': `Guardada en ${repo}. Al día a las ${new Date(hora).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })}${sinEnviar()}.`,
     'sin-conexion': `Sin conexión con ${repo}. Puedes seguir usando la lista: los cambios se enviarán solos.`,
     error: `Conectada a ${repo}.`,
   }[tipo] ?? '';
@@ -2032,12 +2091,17 @@ $('#guardar-copia').onclick = async ({ target: boton }) => {
       const blob = await fotos.obtener(id);
       if (blob) contenido[archivo] = await fotos.enBase64(clave ? await candado.cifrarFoto(blob, clave) : blob);
     }
+    const faltan = ids.length - Object.keys(contenido).length;
+    const faltanCerradas = await fotosDeCerradas(local, contenido, (cuantas) => (boton.textContent = `Preparando ${cuantas}…`));
     const url = URL.createObjectURL(new Blob(escribirCopia(await candado.cerrar(local, claves), contenido), { type: 'application/json' }));
     el('a', { href: url, download: `lista-compra-${diaDe()}.json` }).click();
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
     boton.textContent = 'Copia guardada';
-    const faltan = ids.length - Object.keys(contenido).length;
-    if (faltan) decirDeCopia(`En la copia ${faltan === 1 ? 'falta una foto que no se ha podido' : `faltan ${faltan} fotos que no se han podido`} descargar. Haz otra cuando haya conexión.`);
+    const pegas = [
+      faltan && `${faltan === 1 ? 'falta una foto que no se ha podido' : `faltan ${faltan} fotos que no se han podido`} descargar`,
+      faltanCerradas && 'pueden faltar fotos de las listas con contraseña que tienes cerradas',
+    ].filter(Boolean);
+    if (pegas.length) decirDeCopia(`En la copia ${pegas.join(' y ')}. Haz otra cuando haya conexión.`);
   } catch (e) {
     boton.textContent = 'Guardar copia';
     decirDeCopia(`No se ha podido hacer la copia. ${e.message}`);
@@ -2046,6 +2110,28 @@ $('#guardar-copia').onclick = async ({ target: boton }) => {
     setTimeout(() => (boton.textContent = 'Guardar copia'), 3000);
   }
 };
+
+/**
+ * Añade a `contenido` las fotos de las listas sin abrir. No se sabe cuáles son: van todas las que no son de otra,
+ * cifradas como están. Devuelve si puede faltar alguna.
+ */
+async function fotosDeCerradas(local, contenido, decir) {
+  if (!Object.values(local.listas).some((l) => l.cerrada)) return false;
+  for (const [archivo, blob] of Object.entries(await fotos.cerradasAqui())) contenido[archivo] ??= await fotos.enBase64(blob);
+  if (!sincro.leerEstado().repo) return false;
+  const conocidas = new Set([...fotosDe(local)].map((foto) => candado.partirFoto(foto).archivo));
+  try {
+    const faltan = (await sincro.fotosEnGitHub()).filter((archivo) => !contenido[archivo] && !conocidas.has(archivo));
+    for (const [i, archivo] of faltan.entries()) {
+      decir(`${i + 1} de ${faltan.length}`);
+      const blob = await sincro.bajarFoto(archivo);
+      if (blob) contenido[archivo] = await fotos.enBase64(blob);
+    }
+    return false;
+  } catch {
+    return true;
+  }
+}
 
 $('#abrir-copia').onchange = async ({ target }) => {
   const [archivo] = target.files;
@@ -2192,9 +2278,10 @@ fRecuperar.onsubmit = async (e) => {
     throw error.name === 'QuotaExceededError' ? new Error('No queda sitio en este dispositivo para las fotos.') : error;
   }));
   if (!hecho || !dRecuperar.open) return;
+  const deshacer = almacen.recuperar(elegidos);
   dRecuperar.close();
   const cuantos = elegidos.reduce((suma, g) => suma + g.cuantos, 0);
-  avisar(cuantos === 1 ? '1 cosa recuperada' : cuantos ? `${cuantos} cosas recuperadas` : 'Lista recuperada', almacen.recuperar(elegidos));
+  avisar(cuantos === 1 ? '1 cosa recuperada' : cuantos ? `${cuantos} cosas recuperadas` : 'Lista recuperada', deshacer);
 };
 
 /** Pone en este dispositivo las fotos de lo que se va a recuperar; de aquí se suben solas. */

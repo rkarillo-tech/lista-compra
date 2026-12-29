@@ -84,12 +84,13 @@ Si recibes una invitación y tienes datos locales, la aplicación te pedirá con
 
 Lo que hay dentro de la lista, sus sugerencias y sus fotos se cifran en el dispositivo antes de enviarse, así que tampoco se pueden leer en GitHub. Conviene saber:
 
+- La contraseña tiene que tener al menos 8 letras o números y no ser de las fáciles de adivinar. Las que ya estaban puestas siguen valiendo.
 - **Si se olvida la contraseña, nadie puede recuperar lo que hay dentro.** No se guarda en ningún sitio.
 - Los demás ven que la lista existe, su nombre y su color, y pueden eliminarla. No pueden ver ni cambiar lo que lleva.
 - Lo que la lista tuviera antes de ponerle contraseña sigue en el historial de GitHub sin cifrar. Para algo secreto, crea la lista ya con contraseña: hay un interruptor en **+ Nueva lista**.
 - Todos los dispositivos tienen que estar actualizados. En una versión anterior la lista aparece vacía, y lo que se añada ahí queda sin cifrar hasta que alguien con la contraseña abra la aplicación.
 - En un dispositivo en el que ya se ha abierto, la ve cualquiera que lo use. **Cerrarla en este dispositivo**, en el lápiz, hace que vuelva a pedir la contraseña.
-- Al **cambiar la contraseña**, los demás dispositivos la vuelven a pedir. Quien ya la hubiera abierto pudo ver lo que había hasta entonces.
+- Al **cambiar la contraseña**, los demás dispositivos la vuelven a pedir. Quien ya la hubiera abierto pudo ver lo que había hasta entonces. Si alguien tenía cambios sin enviar, se juntan con los demás cuando la abre con la nueva. Para recuperar algo de un día anterior al cambio hace falta la contraseña de entonces.
 
 En `lista.json`, esas listas llevan `candado` y `cerrada`, y no se pueden editar a mano. El cifrado es AES-GCM de 256 bits, con la clave sacada de la contraseña con PBKDF2 (SHA-256, 600.000 vueltas).
 
@@ -97,9 +98,35 @@ En `lista.json`, esas listas llevan `candado` y `cerrada`, y no se pueden editar
 
 **Ajustes → Recuperar de otro día** mira en el historial de GitHub cómo estaba todo ese día, desde que empezó hasta que acabó, y ofrece lo que ahora falta: listas enteras o solo algunas cosas, con sus fotos. Lo que tienes no se borra ni se cambia, y se puede deshacer. De una lista con contraseña que no has abierto en ese dispositivo no enseña nada.
 
-Con una **copia de seguridad**, **Ajustes → Recuperar de una copia** hace lo mismo a partir del archivo. Sirve si no compartes la lista, o si se pierde el repositorio o la cuenta de GitHub. Las listas con contraseña van cifradas en la copia y hacen falta sus contraseñas. No incluye la llave de GitHub ni los ajustes de cada dispositivo.
+Con una **copia de seguridad**, **Ajustes → Recuperar de una copia** hace lo mismo a partir del archivo. Sirve si no compartes la lista, o si se pierde el repositorio o la cuenta de GitHub. Las listas con contraseña van cifradas en la copia, con sus fotos, y hacen falta sus contraseñas. No incluye la llave de GitHub ni los ajustes de cada dispositivo.
 
 También se puede mirar a mano: cada cambio está en el repositorio de datos (**Commits**). Eso incluye las fotos: aunque las quites de la lista, siguen en el historial.
+
+## Cambios de diciembre de 2026 y sus motivos
+
+Salen de una auditoría externa y de su comprobación. Casi todos tienen su prueba en `pruebas/`; las fotos de la copia y los enlaces se han probado en pantalla. Todos los dispositivos tienen que actualizarse para que valgan.
+
+**Que lo privado siga siéndolo**
+
+- Al eliminar una lista con contraseña se quitan también sus sugerencias, y si algo suyo se guarda o se deshace después, la lista vuelve con su contraseña. *Motivo: podía quedar a la vista de quienes comparten el repositorio.*
+- Una lista con contraseña se crea cuando ya la tiene. *Motivo: si se cancelaba, quedaba creada sin ella.*
+- Las contraseñas nuevas son de 8 caracteres o más y no de las fáciles, y las claves antiguas no se quedan en el dispositivo. *Motivo: una corta se puede adivinar probando.*
+- Si el repositorio de datos se hace público, se deja de enviar y se avisa. *Motivo: solo se miraba al conectar.*
+
+**Que no se pierda nada**
+
+- Una lista cerrada recuperada de una copia no se mezcla con la actual. *Motivo: al abrirla, podía vaciar la que había.*
+- La copia lleva las fotos de las listas cerradas, o avisa si faltan. *Motivo: no iban y no se decía.*
+- Al cambiar una contraseña se juntan los cambios de todos, y se dice qué falta por enviar. *Motivo: se perdían los de una parte, y ponía «Al día».*
+- Sin sitio en el dispositivo, la ficha sigue abierta y se avisa. *Motivo: se cerraba como si hubiera guardado.*
+- Lo mal escrito en `lista.json` se repara con lo que ya se conocía. *Motivo: se daba por borrado.*
+- «Deshacer» respeta lo que otra persona haya cambiado entretanto. *Motivo: lo pisaba.*
+
+**Que funcione siempre**
+
+- Cada versión se guarda aparte y se usa cuando está entera. *Motivo: una descarga cortada mezclaba dos.*
+- Los enlaces de las notas se leen también en navegadores antiguos. *Motivo: uno solo impedía ver la lista.*
+- `juego-coches` y `backgammonbase` ya no borran lo que guarda esta aplicación. *Motivo: comparten dirección web, y al actualizarse la dejaban sin funcionar sin conexión.*
 
 ## Desarrollo
 

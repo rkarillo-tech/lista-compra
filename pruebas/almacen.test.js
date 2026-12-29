@@ -35,7 +35,7 @@ test('la unidad implícita cuenta al sumar unidades, sin inventar peso ni contar
 test('si falla la escritura local no se da por hecho el cambio', (t) => {
   const anterior = structuredClone(almacen.datos());
   t.mock.method(localStorage, 'setItem', () => { throw new Error('Sin espacio'); });
-  assert.throws(() => almacen.crearLista('Otra'), /Sin espacio/);
+  assert.throws(() => almacen.crearLista('Otra'), /no queda sitio/);
   assert.deepEqual(almacen.datos(), anterior);
 });
 

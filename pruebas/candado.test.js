@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { abrirSello, cifras, sellar, abre, abrir, cerrar, cifrarFoto, claveDe, descifrarFoto, nuevaFoto, nuevoCandado, partirFoto } from '../js/candado.js';
-import { escribirArchivo, iguales, leerArchivo } from '../js/fusion.js';
+import { abrirSello, cifras, pegaDe, sellar, abre, abrir, cerrar, cifrarFoto, claveDe, descifrarFoto, nuevaFoto, nuevoCandado, partirFoto } from '../js/candado.js';
+import { escribirArchivo, iguales, leerArchivo, reparar, vacio } from '../js/fusion.js';
 
 const candado = nuevoCandado();
 const clave = await claveDe(candado, 'cuatro palabras sin sentido');
@@ -75,10 +75,21 @@ test('si alguien estropea lo cifrado, se recupera lo que tiene este dispositivo'
   assert.deepEqual((await abrir(cerrado, claves)).datos, cerrado);
 });
 
-test('un candado a medias no se tiene en cuenta', () => {
+test('una contraseña fácil de adivinar no se admite, y se dice por qué', () => {
+  for (const corta of ['', '1234567', 'ábaco', '   casa12   ']) assert.match(pegaDe(corta), /al menos 8/, corta);
+  for (const cifras of ['19840512', '12345678', '60012345678']) assert.match(pegaDe(cifras), /Solo con números/, cifras);
+  for (const facil of ['aaaaaaaa', 'abababab', 'abcdefgh', 'QWERTYUIOP', '123456789012', 'Contraseña', 'contraseña1', 'password123', 'hgfedcba']) assert.match(pegaDe(facil), /fácil/, facil);
+  for (const vale of ['perro verde', 'contrasena de ana', '748291650384', 'mesaluz7', 'ñandúes9']) assert.equal(pegaDe(vale), null, vale);
+});
+
+test('un candado a medias no se lee como una lista sin contraseña', () => {
   const listas = { a: { nombre: 'A', candado }, b: { nombre: 'B', cerrada: 'xx' }, c: { nombre: 'C', candado: '__proto__', cerrada: 'xx' }, d: { nombre: 'D', candado: { x: 1 }, cerrada: 3 } };
-  const leidas = leerArchivo(JSON.stringify({ listas, articulos: {} })).datos.listas;
-  assert.deepEqual(Object.values(leidas), ['A', 'B', 'C', 'D'].map((nombre) => ({ nombre, creada: 0 })));
+  const leido = leerArchivo(JSON.stringify({ listas, articulos: {} }));
+  assert.deepEqual(leido.datos.listas, {});
+  assert.deepEqual(reparar(leido, vacio()).perdidos, ['a', 'b', 'c', 'd']);
+  const conocida = { nombre: 'B', creada: 1, candado, cerrada: 'antes' };
+  const { datos: arreglados, reparado, perdidos } = reparar(leido, { ...vacio(), listas: { b: conocida } });
+  assert.deepEqual([arreglados.listas, reparado, perdidos], [{ b: { ...conocida, cerrada: 'xx' } }, true, ['a', 'c', 'd']]);
 });
 
 test('una foto cifrada lleva su clave en el nombre, y no en el de su archivo', async () => {

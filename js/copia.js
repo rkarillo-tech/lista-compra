@@ -75,8 +75,9 @@ export function loQueFalta(copia, datos, nuevoId) {
     if (antes?.cerrada) {
       if (antes.cerrada === ahora?.cerrada) continue;
       // Si ahora hay otra cosa en esa lista, no se pueden juntar: vuelve aparte.
+      // `copia`: lo de dentro puede seguir estando en otra lista, así que al abrirla se le da otro id.
       const aparte = ahora && { id: nuevoId(), nombre: `${antes.nombre} (copia)` };
-      grupos.push({ ...grupo, ...aparte, eliminada: !ahora, cerrada: true, sinAbrir: Boolean(ahora?.cerrada), cuantos: 0, conviene: !ahora, lista: { ...antes, nombre: aparte?.nombre ?? antes.nombre } });
+      grupos.push({ ...grupo, ...aparte, eliminada: !ahora, cerrada: true, sinAbrir: Boolean(ahora?.cerrada), cuantos: 0, conviene: !ahora, lista: { ...antes, copia: true, nombre: aparte?.nombre ?? antes.nombre } });
       continue;
     }
 

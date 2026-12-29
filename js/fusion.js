@@ -39,8 +39,14 @@ export function leerArchivo(texto) {
   }
 
   const datos = vacio();
+  const rotos = { listas: {}, articulos: [], habituales: [], menu: [] }; // Lo que está mal escrito: ver `reparar`.
   for (const [id, l] of Object.entries(crudo.listas)) {
-    if (!idValido(id) || !esObjeto(l) || !cadena(l.nombre).trim()) continue;
+    const conCandado = CANDADO_VALIDO.test(l?.candado) && cadena(l.cerrada) !== '';
+    const aMedias = !conCandado && (l?.candado !== undefined || l?.cerrada !== undefined); // Se vería vacía y sin contraseña.
+    if (!idValido(id) || !esObjeto(l) || !cadena(l.nombre).trim() || aMedias) {
+      rotos.listas[id] = { ...(CANDADO_VALIDO.test(l?.candado) && { candado: l.candado }), ...(cadena(l?.cerrada) && { cerrada: l.cerrada }) };
+      continue;
+    }
     datos.listas[id] = limpiar({
       ...l,
       id: undefined,
@@ -50,15 +56,19 @@ export function leerArchivo(texto) {
       ...Object.fromEntries(['futura', 'oculta', 'modelo', 'agrupar'].map((c) => [c, l[c] === true])),
       candado: undefined,
       cerrada: undefined,
-      ...(CANDADO_VALIDO.test(l.candado) && cadena(l.cerrada) && { candado: l.candado, cerrada: l.cerrada }),
+      copia: undefined,
+      ...(conCandado && { candado: l.candado, cerrada: l.cerrada, copia: l.copia === true }),
     });
   }
-  datos.articulos = leerArticulos(crudo.articulos);
-  if (esObjeto(crudo.habituales)) datos.habituales = leerHabituales(crudo.habituales);
+  datos.articulos = leerArticulos(crudo.articulos, rotos.articulos);
+  if (esObjeto(crudo.habituales)) datos.habituales = leerHabituales(crudo.habituales, rotos.habituales);
   else delete datos.habituales; // Lo ha escrito una versión anterior, que no los conoce: no es que se hayan borrado.
   if (esObjeto(crudo.menu)) {
     for (const [id, p] of Object.entries(crudo.menu)) {
-      if (!idValido(id) || !esObjeto(p) || !cadena(p.texto).trim() || !diaValido(p.dia)) continue;
+      if (!idValido(id) || !esObjeto(p) || !cadena(p.texto).trim() || !diaValido(p.dia)) {
+        rotos.menu.push(id);
+        continue;
+      }
       datos.menu[id] = limpiar({
         ...p,
         id: undefined,
@@ -68,13 +78,47 @@ export function leerArchivo(texto) {
       });
     }
   }
-  return { datos, rev: Number(crudo.rev) || 0, menuDesde: esObjeto(crudo.menu) ? Number(crudo.menuDesde) || 0 : Infinity };
+  return { datos, rotos, rev: Number(crudo.rev) || 0, menuDesde: esObjeto(crudo.menu) ? Number(crudo.menuDesde) || 0 : Infinity };
 }
 
-function leerArticulos(crudos) {
+/**
+ * Lo que está mal escrito en el archivo se toma de `base`, lo último que se sincronizó: si no, parecería que
+ * alguien lo ha borrado. Devuelve { datos, reparado, perdidos }: `perdidos` es lo que aquí no se conoce.
+ */
+export function reparar({ datos, rotos }, base) {
+  const salida = Object.fromEntries(Object.entries(datos).map(([parte, mapa]) => [parte, { ...mapa }]));
+  const perdidos = [];
+  let reparado = false;
+  for (const [id, { candado: suyo, cerrada }] of Object.entries(rotos.listas)) {
+    const conocida = base.listas[id];
+    if (!conocida) {
+      perdidos.push(id);
+      continue;
+    }
+    const candado = suyo ?? conocida.candado;
+    // Si lo cifrado no se puede leer, candado.js usa lo que ya había en este dispositivo.
+    salida.listas[id] = candado ? { ...conocida, candado, cerrada: cerrada ?? conocida.cerrada ?? 'rota' } : conocida;
+    reparado = true;
+  }
+  for (const parte of ['articulos', 'habituales', 'menu']) {
+    for (const id of rotos[parte]) {
+      if (base[parte][id]) {
+        salida[parte][id] = base[parte][id];
+        reparado = true;
+      } else if (parte !== 'habituales') perdidos.push(id);
+    }
+  }
+  if (!datos.habituales) delete salida.habituales;
+  return { datos: salida, reparado, perdidos };
+}
+
+function leerArticulos(crudos, rotos = []) {
   const salida = {};
   for (const [id, a] of Object.entries(crudos)) {
-    if (!idValido(id) || !esObjeto(a) || !cadena(a.texto).trim() || !idValido(a.lista)) continue;
+    if (!idValido(id) || !esObjeto(a) || !cadena(a.texto).trim() || !idValido(a.lista)) {
+      rotos.push(id);
+      continue;
+    }
     salida[id] = limpiar({
       ...a,
       ...Object.fromEntries(Object.keys(a).filter((c) => c.startsWith(PARTE)).map((c) => [c, cadena(a[c])])),
@@ -93,10 +137,13 @@ function leerArticulos(crudos) {
   return salida;
 }
 
-function leerHabituales(crudos) {
+function leerHabituales(crudos, rotos = []) {
   const salida = {};
   for (const [id, h] of Object.entries(crudos)) {
-    if (!idValido(id) || !esObjeto(h) || !cadena(h.texto).trim()) continue;
+    if (!idValido(id) || !esObjeto(h) || !cadena(h.texto).trim()) {
+      rotos.push(id);
+      continue;
+    }
     salida[id] = limpiar({ ...h, comprado: Number(h.comprado) || 0, orden: numero(h.orden), precio: numero(h.precio), pasillo: cadena(h.pasillo) });
   }
   return salida;
@@ -177,10 +224,14 @@ export function fusionar(base, local, remoto) {
       remoto.listas[a.lista] ??
       base.listas[a.lista] ?? { nombre: 'Sin nombre', creada: a.creado };
   }
+  // Lo que se compró en una lista con contraseña no se queda a la vista cuando la eliminan.
+  for (const [id, { lista }] of Object.entries(habituales)) {
+    if (!listas[lista] && [base, local, remoto].some((d) => d.listas[lista]?.candado)) delete habituales[id];
+  }
   return { listas, articulos, habituales, menu };
 }
 
-function fusionarMapa(base, local, remoto) {
+export function fusionarMapa(base, local, remoto) {
   const salida = {};
   for (const id of new Set([...Object.keys(remoto), ...Object.keys(local)])) {
     const b = base[id];

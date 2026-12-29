@@ -118,6 +118,13 @@ export async function cerrar(ids) {
   }
 }
 
+/** Las de listas sin abrir que solo están en este dispositivo: archivo -> contenido cifrado. */
+export async function cerradasAqui() {
+  const salida = {};
+  for (const id of await operar('readonly', (a) => a.getAllKeys())) if (id.startsWith(CERRADA)) salida[id.slice(CERRADA.length)] = (await leer(id)).blob;
+  return salida;
+}
+
 export const guardarCerrada = (archivo, blob) => escribir(CERRADA + archivo, { blob });
 
 // --- Uso exclusivo de la sincronización ---

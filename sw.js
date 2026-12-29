@@ -1,10 +1,13 @@
 // Permite abrir la aplicación sin conexión y avisa cuando hay una versión nueva.
 //
 // Siempre se sirve la copia guardada. Al abrir, se compara por detrás con lo publicado y, si algo ha
-// cambiado, se guardan todos los archivos a la vez: nunca se mezclan dos versiones. No hay que
+// cambiado, se guardan todos los archivos aparte y solo entonces se empieza a usar esa versión: aunque se corte a
+// medias, nunca se mezclan dos. No hay que
 // apuntar números de versión en ningún sitio, pero un archivo nuevo sí hay que añadirlo a ARCHIVOS.
 
-const CACHE = 'compra-v2';
+const PREFIJO = 'compra-v3-'; // Una caché por versión, con el momento en que se guardó.
+const COMPLETA = 'completa'; // Se apunta al final, cuando ya están todos los archivos.
+const ANTERIOR = 'compra-v2'; // La única que había antes de guardar cada versión aparte.
 const COMPARTIDO = 'compra-compartido'; // La foto que llega de otra aplicación, hasta que la página la recoge.
 const ARCHIVOS = [
   './', 'estilos.css', 'manifest.webmanifest',
@@ -47,16 +50,47 @@ async function leerSinMezclas() {
   return leidos;
 }
 
-async function traer() {
-  const cache = await caches.open(CACHE);
-  const habiaVersion = Boolean(await cache.match('./'));
-  const cambios = [];
-  for (const leido of await leerSinMezclas()) {
-    const guardado = await cache.match(leido.archivo);
-    if (leido.texto !== (await guardado?.text())) cambios.push(leido);
+const momento = (nombre) => (nombre.startsWith(PREFIJO) ? Number(nombre.slice(PREFIJO.length)) : 0);
+
+/** El nombre de la caché que hay que usar: la última que está entera. */
+async function vigente() {
+  const nombres = await caches.keys();
+  for (const nombre of nombres.filter(momento).sort((a, b) => momento(b) - momento(a))) {
+    if (await (await caches.open(nombre)).match(COMPLETA)) return nombre;
   }
-  await Promise.all(cambios.map(({ archivo, respuesta }) => cache.put(archivo, respuesta)));
-  if (!habiaVersion || !cambios.length) return;
+  return nombres.includes(ANTERIOR) ? ANTERIOR : null;
+}
+
+async function hayCambios(leidos, nombre) {
+  const cache = await caches.open(nombre);
+  for (const { archivo, texto } of leidos) if (texto !== (await (await cache.match(archivo))?.text())) return true;
+  return false;
+}
+
+/** Quita las versiones anteriores a la que se usa, y las que se quedaron a medias. Las de otras webs no se tocan. */
+async function limpiar() {
+  const actual = await vigente();
+  if (!actual) return;
+  const sobran = (await caches.keys()).filter((k) => k.startsWith('compra-') && k !== COMPARTIDO && k !== actual && momento(k) <= momento(actual));
+  await Promise.all(sobran.map((k) => caches.delete(k)));
+}
+
+async function traer() {
+  const leidos = await leerSinMezclas();
+  const actual = await vigente();
+  if (actual && actual !== ANTERIOR && !(await hayCambios(leidos, actual))) return limpiar();
+  const avisar = actual && (await hayCambios(leidos, actual));
+  const nombre = PREFIJO + Math.max(Date.now(), momento(actual ?? '') + 1);
+  const cache = await caches.open(nombre);
+  try {
+    await Promise.all(leidos.map(({ archivo, respuesta }) => cache.put(archivo, respuesta)));
+    await cache.put(COMPLETA, new Response('sí'));
+  } catch (e) {
+    await caches.delete(nombre);
+    throw e;
+  }
+  await limpiar();
+  if (!avisar) return;
   for (const pagina of await self.clients.matchAll({ includeUncontrolled: true })) pagina.postMessage('version-nueva');
 }
 
@@ -75,11 +109,7 @@ self.addEventListener('install', (e) => {
 });
 
 self.addEventListener('activate', (e) => {
-  e.waitUntil(
-    caches.keys()
-      .then((claves) => Promise.all(claves.filter((k) => k.startsWith('compra-') && ![CACHE, COMPARTIDO].includes(k)).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim()),
-  );
+  e.waitUntil(limpiar().then(() => self.clients.claim()));
 });
 
 self.addEventListener('message', (e) => {
@@ -111,6 +141,6 @@ self.addEventListener('fetch', (e) => {
   }
   const limpia = url.split(/[?#]/)[0].replace(/index\.html$/, '');
   e.respondWith(
-    caches.open(CACHE).then((c) => c.match(limpia)).then((guardado) => (guardado ? sinCaducidad(guardado) : fetch(e.request))),
+    vigente().then((nombre) => nombre && caches.open(nombre).then((c) => c.match(limpia))).then((guardado) => (guardado ? sinCaducidad(guardado) : fetch(e.request))),
   );
 });

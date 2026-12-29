@@ -4,7 +4,7 @@ import * as almacen from './almacen.js';
 import { abrir, abrirSello, cerrar, cifras, cifrarFoto, descifrarFoto, partirFoto, sellar } from './candado.js';
 import { juntar, leerCopia } from './copia.js';
 import * as fotos from './fotos.js';
-import { ErrorArchivo, baseSinMenuPerdido, escribirArchivo, fotosDe, fusionar, iguales, leerArchivo, unirPorNombre, vacio } from './fusion.js';
+import { ErrorArchivo, baseSinMenuPerdido, escribirArchivo, fotosDe, fusionar, iguales, leerArchivo, reparar, unirPorNombre, vacio } from './fusion.js';
 import { ErrorGitHub, aBase64, cliente } from './github.js';
 
 const CLAVE = 'compra:conexion';
@@ -12,6 +12,7 @@ const INVITACION = 'compra:invitacion';
 const ARCHIVO = 'lista.json';
 const CADA = 15_000; // Mientras se está mirando. Si no hay cambios, GitHub no lo cuenta como petición.
 const INTENTOS = 6;
+const REVISAR = 60 * 60_000; // Cada cuánto se mira que el repositorio siga siendo privado.
 const MARGEN_FOTOS = 60_000; // Una foto quitada tarda esto en borrarse, para poder deshacer.
 
 function leerConexion() {
@@ -30,6 +31,7 @@ let etag = null; // Solo tiene valor si lo que hay en GitHub es igual que `base`
 let sha;
 let menuDesde = 0; // Como lo dice el archivo. Infinity: no tiene menú, lo ha escrito una versión que no lo conoce.
 let ultimaEscritura = 0;
+let ultimaRevision = 0;
 let enCurso = null;
 let repetir = false;
 let temporizador;
@@ -102,6 +104,10 @@ export async function conectar({ repo, llave }, confirmarMezcla) {
   if (cambiaDeRepo && anterior && almacen.hayPendientes()) {
     throw new Error('Quedan cambios sin enviar. Sincroniza la lista actual antes de cambiar de repositorio.');
   }
+  const [retenida] = cambiaDeRepo && anterior ? almacen.retenidos() : [];
+  if (retenida) {
+    throw new Error(`En «${retenida.nombre}» quedan cambios sin enviar. Ábrela con su contraseña nueva antes de cambiar de repositorio.`);
+  }
   almacen.prepararPara(info.full_name, Boolean(anterior));
   const nueva = { repo: info.full_name, llave };
   localStorage.setItem(CLAVE, JSON.stringify(nueva));
@@ -122,6 +128,7 @@ function usarConexion(nueva) {
   conexion = nueva;
   etag = null;
   ultimaEscritura = 0;
+  ultimaRevision = 0;
   clearTimeout(temporizador);
   prepararDescarga();
   poner({ tipo: nueva ? 'pendiente' : 'local', hora: undefined });
@@ -145,12 +152,21 @@ async function pasada(mia) {
   const gh = cliente(mia);
   const sigo = () => conexion === mia && mia.repo === almacen.leerEstado().repo;
   try {
+    if (Date.now() - ultimaRevision > REVISAR) {
+      const { private: privado } = await gh.repositorio();
+      if (!sigo()) return;
+      if (privado === false) {
+        throw Object.assign(new ErrorArchivo(`${mia.repo} se ha hecho público: cualquiera puede ver tus listas. No se enviará nada hasta que vuelva a ser privado. Se cambia en GitHub, en los ajustes (Settings) de ese repositorio.`), { reintentar: true });
+      }
+      ultimaRevision = Date.now();
+    }
     for (let intento = 1; ; intento++) {
       if (!sigo()) return;
       let baseAlPedir = almacen.leerEstado().base;
       const leido = await gh.leer(ARCHIVO, etag);
       const archivo = leido.texto ? leerArchivo(leido.texto) : null;
-      const abierto = archivo && (await abrir(archivo.datos, almacen.leerEstado().claves, baseAlPedir));
+      const arreglado = archivo && reparar(archivo, baseAlPedir);
+      const abierto = archivo && (await abrir(arreglado.datos, almacen.clavesConocidas(), baseAlPedir));
       if (!sigo()) return;
       // Si mientras se leía otra pestaña ha sincronizado, esa respuesta puede estar desfasada.
       if (baseAlPedir !== almacen.leerEstado().base) return programar(300);
@@ -158,7 +174,11 @@ async function pasada(mia) {
       // GitHub puede tardar unos segundos en servir lo que acabamos de escribir.
       if (archivo?.rev < almacen.leerEstado().rev && Date.now() - ultimaEscritura < 60_000) return programar(3000);
 
-      almacen.cerrarComo(abierto?.datos ?? (leido.sinCambios ? baseAlPedir : vacio()));
+      if (arreglado?.perdidos.length) {
+        throw Object.assign(new ErrorArchivo('Hay algo mal escrito en lista.json y este dispositivo no sabe qué era. Abre la aplicación en otro que ya tuviera la lista y se arreglará solo, o corrígelo en GitHub.'), { reintentar: true });
+      }
+
+      almacen.cerrarComo(abierto?.datos ?? (leido.sinCambios ? baseAlPedir : null));
       let { base, rev } = almacen.leerEstado();
       baseAlPedir = base;
       const primeraVez = rev === null;
@@ -185,13 +205,13 @@ async function pasada(mia) {
       if (!sigo()) return;
       if (baseAlPedir !== almacen.leerEstado().base) return programar(300);
 
-      if (iguales(fusion, remoto) && leido.texto !== null && !abierto?.sinCerrar) {
+      if (iguales(fusion, remoto) && leido.texto !== null && !abierto?.sinCerrar && !arreglado?.reparado) {
         if (!leido.sinCambios) etag = leido.etag;
       } else {
         revRemota += 1;
         etag = null;
         menuDesde = Math.min(menuDesde, revRemota);
-        const enviar = escribirArchivo(await cerrar(fusion, almacen.leerEstado().claves), revRemota, menuDesde);
+        const enviar = escribirArchivo(await cerrar(fusion, almacen.clavesConocidas()), revRemota, menuDesde);
         if (!sigo()) return;
         const nueva = await gh.escribir(ARCHIVO, aBase64(enviar), sha, 'Actualiza la lista');
         if (!sigo()) return;
@@ -220,7 +240,7 @@ async function pasada(mia) {
     if (error.sinConexion) poner({ tipo: 'sin-conexion' });
     else {
       poner({ tipo: 'error', mensaje: error.message, revisarLlave: [401, 403, 404].includes(error.estado) });
-      if (error.estado === 429 || error.estado === 409 || error.estado >= 500) programar(60_000);
+      if (error.reintentar || error.estado === 429 || error.estado === 409 || error.estado >= 500) programar(60_000);
     }
   }
 }
@@ -262,7 +282,8 @@ function apuntarFotosSobrantes(antes, despues) {
 
 async function borrarFotosSobrantes(gh, sigo) {
   const cola = { ...almacen.leerEstado().fotosPorBorrar };
-  const vencidas = Object.keys(cola).filter((id) => Date.now() - cola[id] > MARGEN_FOTOS);
+  const hayCopiaCerrada = Object.values(almacen.datos().listas).some((l) => l.copia); // Puede llevar las mismas fotos.
+  const vencidas = Object.keys(cola).filter((id) => Date.now() - cola[id] > MARGEN_FOTOS && !(hayCopiaCerrada && partirFoto(id).clave));
   if (!vencidas.length) return;
   const subidas = await gh.carpeta('fotos');
   for (const id of vencidas) {
@@ -285,6 +306,17 @@ export async function espacio() {
   });
   return { kb: size, fotos: carpeta.size };
 }
+
+/** Las fotos que hay en GitHub, para una copia: [archivo]. De las listas cerradas no se sabe cuáles son suyas. */
+export async function fotosEnGitHub() {
+  const gh = cliente(conexion);
+  // Sin permiso para verlo, la carpeta parecería vacía: por eso se pregunta también por el repositorio.
+  const [, carpeta] = await Promise.all([gh.repositorio(), gh.carpeta('fotos')]);
+  return [...carpeta.keys()].map((nombre) => nombre.replace(/\.jpg$/, ''));
+}
+
+/** Tal como está allí: si es de una lista con contraseña, cifrada. */
+export const bajarFoto = (archivo) => cliente(conexion).descargar(`fotos/${archivo}.jpg`);
 
 /**
  * Lo que había entre dos momentos, como una copia de seguridad, o null si aún no había nada. Se junta cómo

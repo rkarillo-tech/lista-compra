@@ -23,7 +23,7 @@ export function cliente({ repo, llave }) {
       headers: cabeceras,
       body: cuerpo && JSON.stringify(cuerpo),
       cache: 'no-store',
-      signal: AbortSignal.timeout(metodo === 'PUT' ? 60_000 : 20_000),
+      signal: AbortSignal.timeout?.(metodo === 'PUT' ? 60_000 : 20_000), // En navegadores antiguos no hay límite.
     });
   }
 
