@@ -25,10 +25,13 @@ Una lista por tienda, compartida, que funciona también sin cobertura. La misma 
   - **Mover** permite arrastrar cada plato a otro día o a otro momento de esa semana.
   - **Enviar** manda la semana como texto, por WhatsApp o por donde quieras. En un ordenador la copia, para pegarla.
   - Lo de hoy se ve también en **Inicio**.
-- **Listas modelo**: lo que se repite (la compra del mes, la maleta), para añadirlo de un toque. En cualquier lista, **Listas modelo** guarda lo que hay en ella y añade lo que falte de las guardadas.
+- **Listas modelo**: lo que se repite (la compra del mes, la maleta), para añadirlo de un toque. En cualquier lista, **Listas modelo** guarda lo que hay en ella y añade lo que falte de las guardadas. **Duplicar lista**, en el lápiz, hace otra igual con todo sin marcar.
+- **Buscar**, en Inicio, mira a la vez en todas las tiendas y en Futuras. No mira en las listas con contraseña que estén cerradas.
+- **Papelera**: lo borrado en los últimos 30 días, para recuperarlo de un toque. Ver [Recuperar algo borrado](#recuperar-algo-borrado).
+- **Qué falta por enviar**: junto a **Compartir** hay un ✓ si está todo enviado, o cuántos cambios faltan. Lo que falta está guardado en el dispositivo.
 - **Contraseña**: en el **lápiz** de una lista, de compra o de Futuras, **Poner contraseña** hace que solo la vean quienes la sepan. En cada dispositivo se escribe una vez. Ver [Listas con contraseña](#listas-con-contraseña).
-- **Copia de seguridad**, en **Ajustes**: **Guardar copia** descarga un archivo con todo, también las fotos, y **Recuperar de una copia** devuelve lo que elijas de él. Ver [Recuperar algo borrado](#recuperar-algo-borrado).
-- **Ajustes** (la rueda dentada): tu nombre, para que los demás sepan qué añades tú; tema claro, sepia u oscuro, color de la cabecera, de los botones, de cada tienda y de cada lista de Futuras, tamaño de letra y pantalla encendida. Cada dispositivo tiene los suyos, salvo el color de las tiendas y las listas, que lo ven todos. También permite quitar sugerencias, y eso se quita para todos.
+- **Copia de seguridad**, en **Ajustes**: **Guardar copia** descarga un archivo con todo, también las fotos, y **Recuperar de una copia** devuelve lo que elijas de él. Si quieres, te recuerda que la hagas cada semana, cada mes o cada 3 meses: de entrada no lo hace, y solo lo ve quien lo activa en su dispositivo. Ver [Recuperar algo borrado](#recuperar-algo-borrado).
+- **Ajustes** (la rueda dentada): tu nombre, para que los demás sepan qué añades tú; tema claro, sepia u oscuro, color de la cabecera, de los botones, de cada tienda y de cada lista de Futuras, tamaño de letra, pantalla encendida y cierre automático de las listas con contraseña. Al final pone de cuándo es la versión que tienes. Cada dispositivo tiene los suyos, salvo el color de las tiendas y las listas, que lo ven todos. También permite quitar sugerencias, y eso se quita para todos.
 - **Ayuda y ejemplos**, en Inicio y en Ajustes, explica cada cosa con un ejemplo y lleva hasta ella.
 - **+ Nueva lista** crea una tienda con el nombre y el color que quieras. El **lápiz** cambia o elimina una lista o un artículo.
 
@@ -89,12 +92,23 @@ Lo que hay dentro de la lista, sus sugerencias y sus fotos se cifran en el dispo
 - Los demás ven que la lista existe, su nombre y su color, y pueden eliminarla. No pueden ver ni cambiar lo que lleva.
 - Lo que la lista tuviera antes de ponerle contraseña sigue en el historial de GitHub sin cifrar. Para algo secreto, crea la lista ya con contraseña: hay un interruptor en **+ Nueva lista**.
 - Todos los dispositivos tienen que estar actualizados. En una versión anterior la lista aparece vacía, y lo que se añada ahí queda sin cifrar hasta que alguien con la contraseña abra la aplicación.
-- En un dispositivo en el que ya se ha abierto, la ve cualquiera que lo use. **Cerrarla en este dispositivo**, en el lápiz, hace que vuelva a pedir la contraseña.
+- En un dispositivo en el que ya se ha abierto, la ve cualquiera que lo use. **Cerrarla en este dispositivo**, en el lápiz, hace que vuelva a pedir la contraseña. En **Ajustes** se puede elegir que se cierren solas tras 5 minutos, 15 o una hora sin usar la aplicación. Si tienen algo por enviar, esperan a enviarlo. Con la aplicación cerrada no puede hacerlo: se cierran al volver a abrirla, antes de enseñar nada.
 - Al **cambiar la contraseña**, los demás dispositivos la vuelven a pedir. Quien ya la hubiera abierto pudo ver lo que había hasta entonces. Si alguien tenía cambios sin enviar, se juntan con los demás cuando la abre con la nueva. Para recuperar algo de un día anterior al cambio hace falta la contraseña de entonces.
 
 En `lista.json`, esas listas llevan `candado` y `cerrada`, y no se pueden editar a mano. El cifrado es AES-GCM de 256 bits, con la clave sacada de la contraseña con PBKDF2 (SHA-256, 600.000 vueltas).
 
 ## Recuperar algo borrado
+
+Justo después de borrar, **Deshacer** está 15 segundos en pantalla, y no se va mientras tengas encima el ratón o el teclado. En un ordenador también vale Ctrl + Z.
+
+Luego, lo borrado pasa 30 días en la **Papelera**, al final de Inicio y en **Ajustes**. Conviene saber:
+
+- Es de cada dispositivo y no se envía. También guarda lo que borren los demás, si ese dispositivo lo tenía. Lo que ya se compró no entra.
+- Lo de una lista con contraseña se cifra al cerrarla, y no se ve hasta que se abre. Si se elimina la lista entera, vuelve cerrada y con la contraseña que tenía. Si otra persona cambia la contraseña, lo borrado antes desaparece de la papelera.
+- Si algo desaparece a la vez que otra persona cambia una lista que tienes cerrada, no entra: puede haberlo guardado ahí para que no se vea.
+- Guarda 300 cosas como mucho. Si el dispositivo se queda sin sitio, es lo primero que se vacía.
+
+Para lo que no esté en ella hay otras dos formas:
 
 **Ajustes → Recuperar de otro día** mira en el historial de GitHub cómo estaba todo ese día, desde que empezó hasta que acabó, y ofrece lo que ahora falta: listas enteras o solo algunas cosas, con sus fotos. Lo que tienes no se borra ni se cambia, y se puede deshacer. De una lista con contraseña que no has abierto en ese dispositivo no enseña nada.
 
@@ -127,6 +141,20 @@ Salen de una auditoría externa y de su comprobación. Casi todos tienen su prue
 - Cada versión se guarda aparte y se usa cuando está entera. *Motivo: una descarga cortada mezclaba dos.*
 - Los enlaces de las notas se leen también en navegadores antiguos. *Motivo: uno solo impedía ver la lista.*
 - `juego-coches` y `backgammonbase` ya no borran lo que guarda esta aplicación. *Motivo: comparten dirección web, y al actualizarse la dejaban sin funcionar sin conexión.*
+
+**Mejoras y arreglos posteriores**
+
+- Papelera de 30 días. *Motivo: pasado el aviso de «Deshacer», había que buscar en el historial de GitHub, y sin compartir la lista no había forma.*
+- Se ve si está todo enviado o cuántos cambios faltan. *Motivo: antes solo se decía si algo iba mal.*
+- Recordatorio de la copia, apagado de entrada y propio de cada dispositivo. *Motivo: no todos los que comparten la lista tienen que hacerla.*
+- Cierre automático de las listas con contraseña, buscar en todas las listas, duplicar una lista, más tiempo para «Deshacer» y la versión en Ajustes.
+- Dos pestañas abiertas a la vez no se pisan. *Motivo: si una guardaba antes de enterarse de lo de la otra, se perdía.*
+- Una respuesta atrasada de GitHub se deja pasar un minuto. *Motivo: lo último que se había añadido podía desaparecer unos segundos.*
+- Cuando GitHub pide ir más despacio, se dice eso. *Motivo: a veces parecía que la llave no tenía permiso.*
+- Si sube la cantidad de un ingrediente ya pasado a la compra, se propone lo que falta. *Motivo: no volvía a salir.*
+- Al recuperar platos no se borran otros aunque se llegue a 500, y al deshacerlo no quedan sugerencias sueltas.
+- Una foto se da por guardada cuando el navegador ha terminado de escribirla. *Motivo: si no cabía, podía no enterarse.*
+- Las pruebas se pasan solas en GitHub con cada cambio, con `.github/workflows/pruebas.yml`.
 
 ## Desarrollo
 

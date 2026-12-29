@@ -26,7 +26,7 @@
       <button type="button" data-vista="menu">Menú</button>
     </nav>
     <div role="status"><button type="button" id="estado" class="estado" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4L21 19.5H3zM12 10v4.5M12 16.8v.4"/></svg><span></span></button></div>
-    <button type="button" id="compartir" class="discreto"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="8" r="3.8"/><path d="M3 20c0-4 3-6.3 7-6.3 1.7 0 3.2.4 4.4 1.2M18.5 14v7M15 17.5h7"/></svg><span>Compartir</span></button>
+    <button type="button" id="compartir" class="discreto"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="8" r="3.8"/><path d="M3 20c0-4 3-6.3 7-6.3 1.7 0 3.2.4 4.4 1.2M18.5 14v7M15 17.5h7"/></svg><span>Compartir</span><b id="envio" hidden></b></button>
     <button type="button" id="ajustes" class="icono" aria-label="Ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.2 5.5L10.4 2.9L13.6 2.9L13.8 5.5L15.3 6.2L17.3 4.5L19.5 6.7L17.8 8.7L18.5 10.2L21.1 10.4L21.1 13.6L18.5 13.8L17.8 15.3L19.5 17.3L17.3 19.5L15.3 17.8L13.8 18.5L13.6 21.1L10.4 21.1L10.2 18.5L8.7 17.8L6.7 19.5L4.5 17.3L6.2 15.3L5.5 13.8L2.9 13.6L2.9 10.4L5.5 10.2L6.2 8.7L4.5 6.7L6.7 4.5L8.7 6.2z"/><circle cx="12" cy="12" r="2.9"/></svg></button>
   </header>
 
@@ -39,8 +39,16 @@
           <input id="mi-nombre" name="nombre" maxlength="20" autocomplete="given-name" enterkeyhint="done" placeholder="Tu nombre">
           <button class="principal">Guardar</button>
         </form>
+        <section id="recordatorio" class="quien" aria-label="Copia de seguridad" hidden>
+          <p>Guarda una copia<small></small></p>
+          <button type="button" class="icono" aria-label="Ahora no">×</button>
+          <button type="button" class="principal">Guardar copia</button>
+        </section>
         <button type="button" id="hoy" class="menu-hoy" hidden><small>Menú de hoy</small><span></span></button>
-        <h1>¿Dónde compras?</h1>
+        <div class="titular">
+          <h1>¿Dónde compras?</h1>
+          <button type="button" id="buscar" class="discreto" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg>Buscar</button>
+        </div>
         <nav id="indice" class="indice" aria-label="Tus listas">
           <ul></ul>
           <button type="button" class="nueva">+ Nueva lista</button>
@@ -52,7 +60,10 @@
         </div>
       </div>
       <div id="columnas" class="columnas"></div>
-      <button type="button" class="discreto pedir-ayuda">Ayuda y ejemplos</button>
+      <div class="enlaces">
+        <button type="button" class="discreto pedir-ayuda">Ayuda y ejemplos</button>
+        <button type="button" class="discreto ver-papelera" hidden>Papelera</button>
+      </div>
     </section>
 
     <section id="vista-futuras" aria-label="Futuras compras" hidden>
@@ -130,7 +141,7 @@
 
   <template id="plantilla-cerrada">
     <form class="cerrada">
-      <p>Tiene contraseña. En este dispositivo solo hay que escribirla una vez.</p>
+      <p>Tiene contraseña. <span class="una-vez">En este dispositivo solo hay que escribirla una vez.</span></p>
       <p class="retenidos" hidden><b>Lo último que cambiaste aquí aún no se ha enviado.</b> Se enviará al abrirla con la contraseña nueva.</p>
       <label class="campo">Contraseña
         <span class="clave"><input name="contrasena" type="password" required autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="100" enterkeyhint="go"><button type="button" class="ver-clave">Ver</button></span>
@@ -250,6 +261,7 @@
         <legend>Color</legend>
       </fieldset>
       <label class="interruptor" id="campo-candado"><span>Con contraseña<small>Los demás verán que existe, pero no lo que hay.</small></span><input type="checkbox" role="switch" name="candado"></label>
+      <button type="button" id="duplicar-lista" class="boton ancho">Duplicar lista</button>
       <button type="button" id="candado-lista" class="boton ancho"></button>
       <footer>
         <button type="button" id="borrar-lista" class="discreto peligro">Eliminar lista</button>
@@ -359,6 +371,7 @@
 
     <div id="conectada">
       <p id="resumen-conexion"></p>
+      <p id="sin-enviar" hidden></p>
       <button type="button" id="invitar" class="principal ancho">Enviar invitación</button>
       <div id="invitacion" hidden>
         <p>Hacen falta las dos cosas. Manda <b>cada una por un sitio</b>, por ejemplo el enlace por WhatsApp y el código de palabra.</p>
@@ -418,6 +431,17 @@
       <p>¿Te han mandado la lista por WhatsApp? Cópiala y pégala en «Añadir…»: cada línea será un artículo.</p>
       <p>En la tienda, toca cada cosa al echarla al carro. Al acabar, <b>Quitar</b> limpia lo comprado y lo recuerda para sugerírtelo otro día.</p>
       <p>Para cambiar la cantidad, el precio o la tienda, toca el lápiz <span data-dibujo="#lapiz"></span> del artículo.</p>
+    </details>
+
+    <details>
+      <summary>Encontrar algo entre todas las listas</summary>
+      <p>En Inicio, toca <b>Buscar</b>. Mira a la vez en todas las tiendas y en Futuras, también en las notas. No importan las tildes ni si falta un trozo:</p>
+      <dl class="ejemplo" id="ejemplos-buscar">
+        <div><dt>limon</dt><dd>Limones, en Frutería</dd></div>
+        <div><dt>pila</dt><dd>Pilas AA, en Ferretería</dd></div>
+      </dl>
+      <p>Toca un resultado para ir a su lista. En las listas con contraseña que tengas cerradas no se mira.</p>
+      <button type="button" class="boton" data-ir="buscar">Buscar algo</button>
     </details>
 
     <details>
@@ -488,6 +512,11 @@
         <div><dt>Maleta</dt><dd>Cargador, neceser, bañador</dd></div>
       </dl>
       <p>Haz la lista una vez, toca <b>Listas modelo</b> y ponle un nombre. La próxima vez, toca <b>Añadir</b>: solo entra lo que falte.</p>
+      <p>Si lo que quieres es otra lista igual, toca el lápiz <span data-dibujo="#lapiz"></span> de la que tienes y <b>Duplicar lista</b>. Se copia todo, sin marcar, y la primera no cambia:</p>
+      <dl class="ejemplo">
+        <div><dt>Viaje a Roma</dt><dd>✓ Maleta<br>✓ Cargador</dd></div>
+        <div><dt>Viaje a Roma (copia)</dt><dd>Maleta<br>Cargador</dd></div>
+      </dl>
     </details>
 
     <details>
@@ -505,29 +534,67 @@
     </details>
 
     <details>
+      <summary>Saber si ya se ha enviado lo que he cambiado</summary>
+      <p>Lo dice arriba, junto a <b>Compartir</b>:</p>
+      <dl class="ejemplo">
+        <div><dt>Compartir ✓</dt><dd>Está todo enviado</dd></div>
+        <div><dt>Compartir <b>3</b></dt><dd>Se están enviando 3 cambios</dd></div>
+        <div><dt>Sin conexión · 3</dt><dd>3 cambios saldrán cuando haya cobertura</dd></div>
+        <div><dt>En espera · 3</dt><dd>GitHub pide ir más despacio. Saldrán solos</dd></div>
+        <div><dt>No se comparte</dt><dd>Hay un problema. Tócalo para ver cuál es</dd></div>
+      </dl>
+      <p>Lo que falte por enviar está guardado en tu dispositivo: puedes cerrar la aplicación, y saldrá cuando la abras con conexión.</p>
+    </details>
+
+    <details>
       <summary>Esconder una lista, por ejemplo de regalos</summary>
       <p>Ponle contraseña. Los demás verán que la lista existe, pero no lo que hay:</p>
       <dl class="ejemplo">
         <div><dt>Tú</dt><dd>Regalos: bufanda, reloj</dd></div>
         <div><dt>Los demás</dt><dd>Regalos <span data-dibujo="#llave-cerrada"></span></dd></div>
       </dl>
-      <p>Dísela solo a quien deba verla. En cada aparato se escribe una vez.</p>
+      <p>Dísela solo a quien deba verla. En cada aparato se escribe una vez, y ahí se queda abierta.</p>
+      <p>Si a veces dejas el móvil o el ordenador a otra persona, en Ajustes puedes hacer que se cierren solas:</p>
+      <dl class="ejemplo">
+        <div><dt>Elijo 15 min</dt><dd>Si paso 15 minutos sin tocar la aplicación, habrá que escribir otra vez la contraseña</dd></div>
+      </dl>
+      <p>Si queda algo por enviar, se cierran en cuanto se envíe.</p>
       <p><b>Apúntala en un sitio seguro: si se olvida, nadie puede recuperar la lista.</b></p>
       <p>Para una lista que ya tienes, toca su lápiz <span data-dibujo="#lapiz"></span> y <b>Poner contraseña</b>.</p>
       <button type="button" class="boton" data-ir="candado">Crear una lista con contraseña</button>
+      <button type="button" class="boton" data-ir="cierre">Que se cierren solas</button>
     </details>
 
     <details>
       <summary>Recuperar algo borrado sin querer</summary>
-      <p>Al borrar sale un aviso con <b>Deshacer</b> durante unos segundos.</p>
-      <p>Si ya no está y compartes la lista, en Ajustes toca <b>Recuperar de otro día</b>. Elige uno en el que aún estuviera, marca lo que quieras y vuelve, con su foto:</p>
+      <p>Al borrar sale un aviso con <b>Deshacer</b> durante 15 segundos. En un ordenador también vale Ctrl + Z.</p>
+      <p>Después, lo borrado pasa 30 días en la <b>Papelera</b>. La tienes al final de Inicio, cuando hay algo en ella, y siempre en Ajustes:</p>
+      <dl class="ejemplo">
+        <div><dt>Bufanda</dt><dd>Regalos · ayer</dd></div>
+        <div><dt>Viajes</dt><dd>Lista entera, 8 cosas · hace 3 días</dd></div>
+        <div><dt>Lentejas</dt><dd>Menú, lunes 28 · hoy</dd></div>
+      </dl>
+      <p>También está lo que borren los demás, si te ha llegado antes de que lo borraran. Lo que ya se compró, no. Cada aparato tiene su papelera: vaciar la tuya no vacía las otras.</p>
+      <button type="button" class="boton" data-ir="papelera">Ver la papelera</button>
+      <p class="aparte">Si ahí no está y compartes la lista, en Ajustes toca <b>Recuperar de otro día</b>. Elige uno en el que aún estuviera, marca lo que quieras y vuelve, con su foto:</p>
       <dl class="ejemplo">
         <div><dt>✓ Viajes</dt><dd>Ahora no está · 8 cosas</dd></div>
         <div><dt>Mercadona</dt><dd>2 cosas que ya no están</dd></div>
       </dl>
       <p>Lo que tienes ahora no se borra.</p>
-      <p>Si no la compartes, o por si un día pierdes la cuenta de GitHub, usa <b>Guardar copia</b> de vez en cuando, por ejemplo cada mes.</p>
       <button type="button" class="boton" data-ir="copias">Ir a recuperar</button>
+    </details>
+
+    <details>
+      <summary>Guardar una copia por si acaso</summary>
+      <p>En Ajustes, <b>Guardar copia</b> te da un archivo con las listas, el menú y las fotos. Guárdalo donde quieras. Sirve si no compartes la lista, o si un día pierdes la cuenta de GitHub.</p>
+      <p>Si quieres que te lo recuerde, elige cada cuánto. De entrada no recuerda nada, y solo lo verá quien lo active en su aparato:</p>
+      <dl class="ejemplo">
+        <div><dt>Tú eliges «Cada mes»</dt><dd>Al mes sale en Inicio <b>Guarda una copia</b></dd></div>
+        <div><dt>Los demás</dt><dd>No ven nada</dd></div>
+      </dl>
+      <p>Las listas con contraseña van cifradas en la copia: para abrirlas hará falta la que tenían.</p>
+      <button type="button" class="boton" data-ir="recordar">Elegir cada cuánto</button>
     </details>
 
     <details>
@@ -540,7 +607,7 @@
       <summary>Tenerla en el móvil y usarla sin cobertura</summary>
       <p>En <b>Android</b>, abre el menú ⋮ de Chrome y toca <b>Añadir a pantalla de inicio</b>. En el <b>iPhone</b>, toca Compartir en Safari y luego <b>Añadir a pantalla de inicio</b>.</p>
       <p>Sin cobertura funciona igual. Lo que cambies se envía solo cuando vuelva.</p>
-      <p>Cuando salga <b>Hay versión nueva</b>, toca <b>Actualizar</b>. No se pierde nada.</p>
+      <p>Cuando salga <b>Hay versión nueva</b>, toca <b>Actualizar</b>. No se pierde nada. Al final de Ajustes pone de qué día es la versión que tienes: si a dos personas no les sale igual, a una le falta actualizar.</p>
     </details>
   </dialog>
 
@@ -585,12 +652,23 @@
         </div>
       </fieldset>
       <label class="interruptor">Pantalla encendida en las listas<input type="checkbox" role="switch" name="pantalla"></label>
+      <fieldset id="cierre-solo">
+        <legend>Cerrar las listas con contraseña si no se usan en</legend>
+        <div class="opciones">
+          <label><input type="radio" name="cierre" value="0">Nunca</label>
+          <label><input type="radio" name="cierre" value="5">5 min</label>
+          <label><input type="radio" name="cierre" value="15">15 min</label>
+          <label><input type="radio" name="cierre" value="60">1 hora</label>
+        </div>
+      </fieldset>
     </form>
     <p class="ayuda">El color de cada tienda y de cada lista de Futuras lo veis todos. Lo demás solo cambia en este dispositivo.</p>
     <section id="copias">
+      <h3>Recuperar algo borrado</h3>
+      <p class="ayuda">Lo de los últimos 30 días está en la papelera de este dispositivo.</p>
+      <button type="button" class="boton ver-papelera">Ver la papelera</button>
       <div id="de-github">
-        <h3>Recuperar algo borrado</h3>
-        <p class="ayuda">GitHub guarda cómo estaba todo cada día. Elige uno y verás lo que había y ahora no está.</p>
+        <p class="ayuda">Si ahí no está, GitHub guarda cómo estaba todo cada día. Elige uno y verás lo que había y ahora no está.</p>
         <button type="button" id="otro-dia" class="boton">Recuperar de otro día</button>
       </div>
       <h3>Copia de seguridad</h3>
@@ -598,6 +676,17 @@
       <button type="button" id="guardar-copia" class="boton">Guardar copia</button>
       <label class="boton"><input type="file" accept=".json,application/json" id="abrir-copia">Recuperar de una copia</label>
       <p class="error" role="alert" hidden></p>
+      <p id="ultima-copia" class="ayuda" hidden></p>
+      <fieldset>
+        <legend>Recordarme que guarde una</legend>
+        <div class="opciones">
+          <label><input form="f-ajustes" type="radio" name="recordar" value="0">Nunca</label>
+          <label><input form="f-ajustes" type="radio" name="recordar" value="7">Cada semana</label>
+          <label><input form="f-ajustes" type="radio" name="recordar" value="30">Cada mes</label>
+          <label><input form="f-ajustes" type="radio" name="recordar" value="90">Cada 3 meses</label>
+        </div>
+      </fieldset>
+      <p class="ayuda">Saldrá en Inicio, y solo en este dispositivo.</p>
       <div id="espacio">
         <h3>Espacio en GitHub</h3>
         <p class="ayuda" role="status"></p>
@@ -608,6 +697,32 @@
       <p class="ayuda">Lo que ya habéis comprado. Quita lo que no quieras que se sugiera; se quita para todos.</p>
       <ul></ul>
     </details>
+    <p id="version" class="ayuda" hidden></p>
+  </dialog>
+
+  <dialog id="d-papelera" aria-labelledby="t-papelera">
+    <header>
+      <h2 id="t-papelera">Papelera</h2>
+      <button type="button" class="icono cerrar" aria-label="Cerrar">×</button>
+    </header>
+    <p class="ayuda">Lo borrado en los últimos 30 días, seas tú u otra persona. Lo que ya se compró no se guarda aquí.</p>
+    <p class="nada">No hay nada.</p>
+    <ul></ul>
+    <p id="papelera-cerradas" class="ayuda" hidden></p>
+    <button type="button" id="vaciar-papelera" class="discreto peligro">Vaciar la papelera</button>
+  </dialog>
+
+  <dialog id="d-buscar" aria-labelledby="t-buscar">
+    <header>
+      <h2 id="t-buscar">Buscar en todas las listas</h2>
+      <button type="button" class="icono cerrar" aria-label="Cerrar">×</button>
+    </header>
+    <form>
+      <input name="texto" aria-label="Qué buscas" placeholder="Leche, pilas, regalo…" autocomplete="off" enterkeyhint="search" maxlength="60">
+    </form>
+    <p class="ayuda" role="status"></p>
+    <div id="hallado"></div>
+    <p id="sin-mirar" class="ayuda" hidden></p>
   </dialog>
 
   <dialog id="d-recuperar" aria-labelledby="t-recuperar">

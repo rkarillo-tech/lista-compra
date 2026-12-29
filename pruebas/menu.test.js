@@ -52,11 +52,25 @@ test('lo que piden varios platos se junta y se suma', () => {
 
 test('lo ya repasado no se vuelve a proponer, salvo lo que se añada después', () => {
   const { faltan, repasados } = porComprar([
-    { texto: 'Lentejas', ingredientes: '2 zanahorias\nLentejas\nChorizo', repasado: 'Zanahorias\nlentejas' },
+    { texto: 'Lentejas', ingredientes: '2 zanahorias\nLentejas\nChorizo', repasado: 'zanahorias x2\nlentejas' },
     { texto: 'Crema', ingredientes: '3 zanahorias' },
   ]);
   assert.deepEqual(ver(faltan), ['Chorizo||Lentejas', 'Zanahorias|3|Crema']);
   assert.deepEqual(ver(repasados), ['Zanahorias|2|Lentejas', 'Lentejas||Lentejas']);
+});
+
+test('si la cantidad sube después de repasarlo, se propone lo que falta', () => {
+  const plato = (ingredientes, repasado) => porComprar([{ texto: 'Plato', ingredientes, repasado }]);
+  const soloFaltan = (...datos) => plato(...datos).faltan.map((i) => `${i.texto} ${i.cantidad}`.trim());
+  assert.deepEqual(soloFaltan('5 huevos', '2 huevos'), ['Huevos 3']);
+  assert.deepEqual(ver(plato('5 huevos', '2 huevos').repasados), ['Huevos|2|Plato']);
+  assert.deepEqual(soloFaltan('3 cebollas', 'Cebolla'), ['Cebollas 2']);
+  assert.deepEqual(soloFaltan('1 kg de arroz', '400 g de arroz'), ['Arroz 600 g']);
+  assert.deepEqual(soloFaltan('700 g de arroz', '0,5 kg de arroz'), ['Arroz 200 g']);
+  assert.deepEqual(soloFaltan('2 huevos', '5 huevos'), []); // Ya hay de sobra.
+  assert.deepEqual(soloFaltan('Sal, 1 cebolla', '1 cebolla, sal'), []);
+  assert.deepEqual(soloFaltan('2 huevos, huevo', '3 huevos'), []);
+  assert.deepEqual(soloFaltan('1 bote de tomate', 'Tomate'), ['Tomate 1 bote']); // No se pueden comparar.
 });
 
 const menu = {

@@ -11,8 +11,8 @@ const ANTERIOR = 'compra-v2'; // La única que había antes de guardar cada vers
 const COMPARTIDO = 'compra-compartido'; // La foto que llega de otra aplicación, hasta que la página la recoge.
 const ARCHIVOS = [
   './', 'estilos.css', 'manifest.webmanifest',
-  'js/app.js', 'js/almacen.js', 'js/aspecto.js', 'js/candado.js', 'js/copia.js', 'js/fotos.js', 'js/fusion.js', 'js/github.js', 'js/habituales.js', 'js/menu.js', 'js/orden.js',
-  'js/pantalla.js', 'js/pasillos.js', 'js/sincro.js', 'js/texto.js',
+  'js/app.js', 'js/almacen.js', 'js/aspecto.js', 'js/buscar.js', 'js/candado.js', 'js/cierre.js', 'js/copia.js', 'js/fotos.js', 'js/fusion.js', 'js/github.js', 'js/habituales.js', 'js/menu.js', 'js/orden.js',
+  'js/pantalla.js', 'js/papelera.js', 'js/pasillos.js', 'js/sincro.js', 'js/texto.js',
   'iconos/icono.svg', 'iconos/icono-180.png', 'iconos/icono-192.png', 'iconos/icono-512.png', 'iconos/icono-maskable.png',
 ];
 const ESPERA = 3000; // Da tiempo a que la página termine de cargarse antes de cambiarle los archivos.

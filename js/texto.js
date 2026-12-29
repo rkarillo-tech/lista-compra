@@ -107,6 +107,23 @@ export function juntarCantidades(una = '', otra = '') {
   return una === otra ? una : `${una} y ${otra}`;
 }
 
+/**
+ * Lo que falta para llegar a una cantidad si ya se tiene otra: de «5» a quien tiene «2», «3»; vacío si no falta
+ * nada. Si no se pueden comparar, falta toda. Lo que no lleva cantidad es una unidad.
+ */
+export function restarCantidades(una, otra = '') {
+  const [a, b] = [una || '1', otra || '1'].map((cantidad) => {
+    const m = medir(cantidad);
+    const [unidad, cuantas] = MAYORES[m?.unidad] ?? [];
+    return unidad ? { valor: m.valor / cuantas, unidad } : m;
+  });
+  if (!a || !b || enUno(a.unidad) !== enUno(b.unidad)) return una === otra ? '' : una || '1';
+  const falta = Math.round((a.valor - b.valor) * 1000) / 1000;
+  if (falta <= 0) return '';
+  const menor = falta < 1 && { kg: 'g', l: 'ml' }[a.unidad];
+  return menor ? escribir(falta * 1000, menor) : escribir(falta, a.unidad);
+}
+
 /** Para enseñarla: «×2», «1,5 kg». */
 export const verCantidad = (cantidad) => (/^\d+$/.test(cantidad) ? `×${cantidad}` : cantidad);
 

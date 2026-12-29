@@ -102,8 +102,10 @@ async function error(r) {
   if (r.status === 404) {
     return new ErrorGitHub(404, 'No encuentro ese repositorio, o la llave no tiene acceso a él.');
   }
-  if (r.status === 429 || r.headers.get('X-RateLimit-Remaining') === '0' || r.headers.get('Retry-After')) {
-    return new ErrorGitHub(429, 'GitHub pide esperar un poco. Se reintentará solo.');
+  // A veces solo lo dice el texto, con el mismo 403 que cuando falta un permiso.
+  const frenado = async () => r.status === 403 && /rate limit|abuse/i.test(await r.text().catch(() => ''));
+  if (r.status === 429 || r.headers.get('X-RateLimit-Remaining') === '0' || r.headers.get('Retry-After') || (await frenado())) {
+    return new ErrorGitHub(429, 'GitHub ha recibido muchos cambios seguidos y pide esperar un poco. No hay que hacer nada: lo tuyo está guardado aquí y se enviará solo.');
   }
   if (r.status === 403) {
     return new ErrorGitHub(403, 'A la llave le falta permiso: «Contents» tiene que estar en «Read and write».');

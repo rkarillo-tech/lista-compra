@@ -20,11 +20,11 @@ function abrir() {
 }
 
 async function operar(modo, f) {
-  const almacen = (await abrir()).transaction('fotos', modo).objectStore('fotos');
+  const operacion = (await abrir()).transaction('fotos', modo);
   return new Promise((ok, mal) => {
-    const p = f(almacen);
-    p.onsuccess = () => ok(p.result);
-    p.onerror = () => mal(p.error);
+    const p = f(operacion.objectStore('fotos'));
+    operacion.oncomplete = () => ok(p.result); // Hasta aquí no está guardado de verdad: aún podía no caber.
+    operacion.onabort = operacion.onerror = () => mal(operacion.error ?? p.error);
   });
 }
 
@@ -106,12 +106,16 @@ export async function cifradas(ids, nuevoId) {
   return salida;
 }
 
-/** Al cerrar una lista en este dispositivo, sus fotos no se quedan a la vista. Las que no están subidas se guardan cifradas. */
-export async function cerrar(ids) {
+/**
+ * Al cerrar una lista en este dispositivo, sus fotos no se quedan a la vista. Las que no están subidas se guardan
+ * cifradas; también las de `borradas`, un conjunto de archivos, que en GitHub ya no van a estar.
+ */
+export async function cerrar(ids, borradas = new Set()) {
   for (const id of ids) {
     const { archivo, clave } = partirFoto(id);
+    if (clave && borradas.has(archivo)) await obtener(id);
     const guardada = await leer(id).catch(() => null);
-    if (guardada?.pendiente && clave) await guardarCerrada(archivo, await cifrarFoto(guardada.blob, clave));
+    if (clave && guardada && (guardada.pendiente || borradas.has(archivo))) await guardarCerrada(archivo, await cifrarFoto(guardada.blob, clave));
     await borrar(id);
     URL.revokeObjectURL(enlaces.get(id));
     enlaces.delete(id);
@@ -149,10 +153,14 @@ export async function marcarTodasPendientes() {
   }
 }
 
-/** Borra de este dispositivo las fotos que ya no usa ningún artículo. De las listas sin abrir no se sabe: se dejan. */
-export async function limpiarSobrantes(enUso, hayCerradas) {
+/**
+ * Borra de este dispositivo las fotos que ya no usa ningún artículo. De las listas sin abrir no se sabe: se dejan.
+ * `archivos`: las cifradas que hacen falta para lo que hay en la papelera.
+ */
+export async function limpiarSobrantes(enUso, hayCerradas, archivos) {
   for (const id of await operar('readonly', (a) => a.getAllKeys())) {
-    if (!enUso.has(id) && !(hayCerradas && id.startsWith(CERRADA))) await borrar(id);
+    if (enUso.has(id)) continue;
+    if (!id.startsWith(CERRADA) || !(hayCerradas || archivos.has(id.slice(CERRADA.length)))) await borrar(id);
   }
 }
 

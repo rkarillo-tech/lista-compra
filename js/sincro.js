@@ -13,6 +13,7 @@ const ARCHIVO = 'lista.json';
 const CADA = 15_000; // Mientras se está mirando. Si no hay cambios, GitHub no lo cuenta como petición.
 const INTENTOS = 6;
 const REVISAR = 60 * 60_000; // Cada cuánto se mira que el repositorio siga siendo privado.
+const DESFASE = 60_000; // GitHub puede tardar este tiempo en servir lo último que se ha escrito.
 const MARGEN_FOTOS = 60_000; // Una foto quitada tarda esto en borrarse, para poder deshacer.
 
 function leerConexion() {
@@ -30,14 +31,14 @@ let estado = { tipo: conexion ? 'pendiente' : 'local' };
 let etag = null; // Solo tiene valor si lo que hay en GitHub es igual que `base`.
 let sha;
 let menuDesde = 0; // Como lo dice el archivo. Infinity: no tiene menú, lo ha escrito una versión que no lo conoce.
-let ultimaEscritura = 0;
+let atrasadoDesde = 0; // Cuándo ha empezado a dar un archivo anterior al que aquí ya se conocía.
 let ultimaRevision = 0;
 let enCurso = null;
 let repetir = false;
 let temporizador;
 let alCambiarEstado = () => {};
 
-/** tipo: local | pendiente | al-dia | sin-conexion | error */
+/** tipo: local | pendiente | al-dia | sin-conexion | error. `espera`: el error es que GitHub pide ir más despacio. */
 export const leerEstado = () => ({ ...estado, repo: conexion?.repo });
 
 function poner(nuevo) {
@@ -127,7 +128,7 @@ export function desconectar() {
 function usarConexion(nueva) {
   conexion = nueva;
   etag = null;
-  ultimaEscritura = 0;
+  atrasadoDesde = 0;
   ultimaRevision = 0;
   clearTimeout(temporizador);
   prepararDescarga();
@@ -150,7 +151,10 @@ export function sincronizar() {
 
 async function pasada(mia) {
   const gh = cliente(mia);
-  const sigo = () => conexion === mia && mia.repo === almacen.leerEstado().repo;
+  const sigo = () => {
+    almacen.ponerAlDia();
+    return conexion === mia && mia.repo === almacen.leerEstado().repo;
+  };
   try {
     if (Date.now() - ultimaRevision > REVISAR) {
       const { private: privado } = await gh.repositorio();
@@ -171,8 +175,12 @@ async function pasada(mia) {
       // Si mientras se leía otra pestaña ha sincronizado, esa respuesta puede estar desfasada.
       if (baseAlPedir !== almacen.leerEstado().base) return programar(300);
 
-      // GitHub puede tardar unos segundos en servir lo que acabamos de escribir.
-      if (archivo?.rev < almacen.leerEstado().rev && Date.now() - ultimaEscritura < 60_000) return programar(3000);
+      // Un archivo anterior al conocido suele ser una respuesta atrasada: darla por buena haría desaparecer lo último
+      // unos segundos. Si pasado un rato sigue igual, es que alguien ha vuelto a poner uno antiguo.
+      if (archivo?.rev < almacen.leerEstado().rev) {
+        atrasadoDesde ||= Date.now();
+        if (Date.now() - atrasadoDesde < DESFASE) return programar(3000);
+      } else if (!leido.sinCambios) atrasadoDesde = 0;
 
       if (arreglado?.perdidos.length) {
         throw Object.assign(new ErrorArchivo('Hay algo mal escrito en lista.json y este dispositivo no sabe qué era. Abre la aplicación en otro que ya tuviera la lista y se arreglará solo, o corrígelo en GitHub.'), { reintentar: true });
@@ -222,7 +230,7 @@ async function pasada(mia) {
           continue;
         }
         sha = nueva;
-        ultimaEscritura = Date.now();
+        atrasadoDesde = 0;
         apuntarFotosSobrantes([base, inicio], fusion);
         // Mientras se guardaba se ha abierto o cerrado una lista: se vuelve a leer, ya con ella así.
         if (baseAlPedir !== almacen.leerEstado().base) return programar(300);
@@ -239,7 +247,7 @@ async function pasada(mia) {
     const error = traducir(e);
     if (error.sinConexion) poner({ tipo: 'sin-conexion' });
     else {
-      poner({ tipo: 'error', mensaje: error.message, revisarLlave: [401, 403, 404].includes(error.estado) });
+      poner({ tipo: 'error', mensaje: error.message, espera: error.estado === 429, revisarLlave: [401, 403, 404].includes(error.estado) });
       if (error.reintentar || error.estado === 429 || error.estado === 409 || error.estado >= 500) programar(60_000);
     }
   }

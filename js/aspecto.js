@@ -3,7 +3,12 @@
 
 (() => {
   const CLAVE = 'compra:ajustes';
-  const INICIALES = { tema: 'auto', color: 'amarillo', cabecera: '', letra: 'normal', pantalla: true, nombre: null }; // nombre: null si aún no se ha preguntado.
+  const INICIALES = {
+    tema: 'auto', color: 'amarillo', cabecera: '', letra: 'normal', pantalla: true,
+    nombre: null, // null si aún no se ha preguntado.
+    recordar: '0', // Cada cuántos días se recuerda guardar una copia. 0: nunca.
+    cierre: '0', // Los minutos sin usarse para cerrar las listas con contraseña. 0: nunca.
+  };
   const oscuro = matchMedia('(prefers-color-scheme: dark)');
 
   function leer() {

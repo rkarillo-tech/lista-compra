@@ -1,11 +1,14 @@
 // El menú: qué se come cada día y qué hay que comprar para ello. Sin DOM ni red: se prueba con `npm test`.
 //
 // Cada plato lleva su `dia` («2026-12-28»), su `momento` y, si se quiere, sus `ingredientes`, uno por
-// línea. En `repasado` queda cómo eran al pasarlos a la compra: solo se vuelve a proponer lo nuevo.
+// línea. En `repasado` queda cómo eran al pasarlos a la compra: solo se vuelve a proponer lo nuevo o lo que falte
+// si la cantidad ha subido.
 
 import { normal } from './fusion.js';
 import { enSingular, sinTildes } from './habituales.js';
-import { juntarCantidades, leerCantidad, lineas, separar } from './texto.js';
+import { juntarCantidades, leerCantidad, lineas, restarCantidades, separar } from './texto.js';
+
+export const PLATOS = 500; // Los que se guardan: más de medio año. Al pasarse, se olvidan los más antiguos.
 
 export const MOMENTOS = { desayuno: 'Desayuno', comida: 'Comida', merienda: 'Merienda', cena: 'Cena' };
 export const momentoDe = (plato) => (Object.hasOwn(MOMENTOS, plato.momento ?? '') ? plato.momento : 'comida');
@@ -97,6 +100,17 @@ export const leerIngredientes = (texto = '') =>
     return { texto: nombre, cantidad: cantidad || (nombre === linea ? '' : '1') }; // El 1 no se enseña, pero cuenta al sumar.
   });
 
+/** Los de un plato por su nombre, con lo repetido sumado. */
+function juntos(ingredientes) {
+  const salida = new Map();
+  for (const { texto, cantidad } of ingredientes) {
+    const clave = enSingular(texto);
+    const otro = salida.get(clave);
+    salida.set(clave, { texto: otro?.texto ?? texto, cantidad: juntarCantidades(otro?.cantidad, cantidad) });
+  }
+  return salida;
+}
+
 /**
  * Lo que hace falta para unos platos, sin repetir y con las cantidades sumadas.
  * `faltan`: lo que aún no se ha pasado a la compra. `repasados`: lo que ya se pasó o ya se tenía.
@@ -105,17 +119,26 @@ export function porComprar(platos) {
   const faltan = new Map();
   const repasados = new Map();
   for (const plato of platos) {
-    const antes = new Set(leerIngredientes(plato.repasado).map((i) => enSingular(i.texto)));
-    for (const { texto, cantidad } of leerIngredientes(plato.ingredientes)) {
-      const clave = enSingular(texto);
-      const grupo = antes.has(clave) ? repasados : faltan;
-      const otro = grupo.get(clave);
-      grupo.set(clave, {
-        clave,
-        texto: otro?.texto ?? texto,
-        cantidad: juntarCantidades(otro?.cantidad, cantidad),
-        platos: [...new Set([...(otro?.platos ?? []), plato.texto])],
-      });
+    const antes = juntos(leerIngredientes(plato.repasado));
+    for (const [clave, { texto, cantidad }] of juntos(leerIngredientes(plato.ingredientes))) {
+      const poner = (grupo, suya) => {
+        const otro = grupo.get(clave);
+        grupo.set(clave, {
+          clave,
+          texto: otro?.texto ?? texto,
+          cantidad: juntarCantidades(otro?.cantidad, suya),
+          platos: [...new Set([...(otro?.platos ?? []), plato.texto])],
+        });
+      };
+      const repasado = antes.get(clave);
+      if (!repasado) {
+        poner(faltan, cantidad);
+        continue;
+      }
+      const falta = restarCantidades(cantidad, repasado.cantidad);
+      if (falta) poner(faltan, falta);
+      if (!falta) poner(repasados, cantidad);
+      else if (falta !== cantidad) poner(repasados, repasado.cantidad);
     }
   }
   const listo = (grupo) => [...grupo.values()].map((i) => ({ ...i, cantidad: leerCantidad(i.cantidad) }));

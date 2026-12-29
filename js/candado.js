@@ -158,6 +158,12 @@ function sacar(mapa = {}, lista) {
 
 // --- Textos sueltos, como una invitación ---
 
+/** Con la clave de una lista que ya se tiene, y no con la contraseña. */
+export const sellarCon = async (registro, clave) => aTexto(await cifrar(new TextEncoder().encode(JSON.stringify(registro)), clave));
+
+/** Falla si la clave no es la suya. */
+export const desellar = async (sellado, clave) => JSON.parse(new TextDecoder().decode(await descifrar(aBytes(sellado), clave)));
+
 export async function sellar(texto, contrasena) {
   const candado = nuevoCandado();
   return `${candado}.${aTexto(await cifrar(new TextEncoder().encode(texto), await claveDe(candado, contrasena)))}`;

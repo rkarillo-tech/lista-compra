@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 const RAIZ = fileURLToPath(new URL('..', import.meta.url));
 const DEMO = process.argv.includes('--demo');
 const PUERTO = Number(process.env.PORT) || 4173;
+const ARRANQUE = new Date().toUTCString(); // Como GitHub Pages, que da a todos los archivos la fecha de la publicación.
 const TIPOS = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -37,7 +38,7 @@ createServer(async (req, res) => {
     if (DEMO && archivo.endsWith('github.js')) {
       contenido = contenido.toString().replace('https://api.github.com', `http://${req.headers.host}/api`);
     }
-    res.writeHead(200, { 'Content-Type': tipo, 'Cache-Control': 'no-cache' }).end(contenido);
+    res.writeHead(200, { 'Content-Type': tipo, 'Cache-Control': 'no-cache', 'Last-Modified': ARRANQUE }).end(contenido);
   } catch {
     res.writeHead(404).end();
   }

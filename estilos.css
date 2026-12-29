@@ -131,11 +131,11 @@ label:has(> input[type=file]:focus-visible) { outline: 2px solid var(--tinta); o
   background: var(--papel);
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: clamp(8px, 3vw, 16px);
   padding: calc(8px + env(safe-area-inset-top)) var(--margen) 0;
 }
 .vistas button, .barra .discreto { font-size: min(.9375rem, 5vw); } /* Que quepa todo en un móvil estrecho con la letra grande. */
-.vistas { display: flex; gap: 16px; margin-right: auto; }
+.vistas { display: flex; gap: clamp(8px, 3vw, 16px); margin-right: auto; }
 .vistas button { min-height: 44px; display: flex; align-items: center; gap: 6px; color: var(--gris); }
 .vistas button:hover { color: var(--tinta); }
 .vistas svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linejoin: round; stroke-linecap: round; }
@@ -153,9 +153,16 @@ label:has(> input[type=file]:focus-visible) { outline: 2px solid var(--tinta); o
 .barra { container-type: inline-size; }
 @container (max-width: 20rem) {
   .barra :is(#compartir, #estado) svg { display: block; }
+  .vistas { gap: 10px; }
+  #compartir { gap: 2px; margin-left: -6px; }
   .barra :is(#compartir, #estado) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 .estado.error { color: var(--peligro); font-weight: 600; }
+/* Junto a «Compartir»: si está todo enviado, o cuántos cambios faltan. */
+#compartir { display: flex; align-items: center; gap: 5px; }
+#compartir[hidden] { display: none; }
+#envio { min-width: 20px; text-align: center; font-size: .8125rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+#envio.faltan { padding: 1px 5px; border-radius: 10px; background: var(--tinta); color: var(--papel); }
 
 #ajustes { margin: 0 -10px 0 -8px; }
 
@@ -165,6 +172,9 @@ main, main > section { flex: 1; display: flex; flex-direction: column; }
 
 .inicio { padding: 24px var(--margen) 32px; }
 .inicio h1 { font-size: 1.875rem; letter-spacing: -.02em; }
+.titular { display: flex; align-items: center; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; }
+#buscar:not([hidden]) { display: flex; align-items: center; gap: 6px; }
+#buscar svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; }
 .indice { margin-top: 12px; }
 .indice button {
   width: 100%;
@@ -201,9 +211,10 @@ main, main > section { flex: 1; display: flex; flex-direction: column; }
 .menu-hoy > span > span { grid-template-columns: 5.25rem 1fr; align-items: baseline; margin-top: 4px; }
 .menu-hoy b { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
 .quien { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
-.quien label { font-weight: 600; }
-.quien label small { display: block; font-size: .9375rem; font-weight: 400; color: var(--gris); }
+.quien :is(label, p) { font-weight: 600; }
+.quien :is(label, p) small { display: block; font-size: .9375rem; font-weight: 400; color: var(--gris); }
 .quien .icono { margin: -10px -12px 0 0; justify-self: end; font-size: 1.625rem; }
+#recordatorio .principal { grid-column: 1 / -1; justify-self: start; }
 .quien input { min-width: 0; padding: 0 14px; border: 0; border-radius: 10px; background: var(--papel); }
 
 /* Listas */
@@ -600,13 +611,14 @@ legend { font-size: .875rem; color: var(--gris); margin-bottom: 6px; }
 :is(#d-lista, #d-articulo, #d-plato, #d-compra, #d-candado, #d-recuperar) { padding-bottom: 0; scroll-padding-bottom: 88px; }
 :is(#d-lista, #d-articulo, #d-plato, #d-compra, #d-candado, #d-recuperar) footer { position: sticky; bottom: 0; margin-top: 8px; padding: 8px 0 calc(20px + env(safe-area-inset-bottom)); background: var(--papel); }
 
-#candado-lista { margin: 12px 0 0; }
+:is(#candado-lista, #duplicar-lista) { margin: 12px 0 0; }
 #d-candado h3, #copias h3 { margin-bottom: 4px; font-size: 1.0625rem; }
 #con-candado { margin-bottom: 20px; border-bottom: 1px solid var(--linea); }
 
 /* Ayuda */
 
-.pedir-ayuda.discreto { align-self: flex-start; margin: 8px var(--margen) 24px; text-decoration: underline; text-underline-offset: 3px; }
+.enlaces { display: flex; flex-wrap: wrap; gap: 0 24px; margin: 8px var(--margen) 24px; }
+.enlaces button { text-decoration: underline; text-underline-offset: 3px; }
 #d-ayuda > .ayuda { margin-bottom: 12px; }
 #d-ayuda summary { padding: 6px 0; gap: 12px; }
 #d-ayuda details p { margin-bottom: 10px; }
@@ -618,6 +630,8 @@ dl.ejemplo > div + div { border-top: 1px solid var(--linea); }
 .ejemplo dd { margin: 0; }
 .ejemplo:not(dl) { padding: 12px 14px; }
 #d-ayuda .ejemplo p { margin: 0; }
+#d-ayuda .aparte { margin-top: 18px; }
+#d-ayuda .boton { margin: 0 6px 6px 0; }
 .ejemplo ul { margin: 0; padding: 0; list-style: none; }
 
 /* Ajustes */
@@ -630,6 +644,27 @@ dl.ejemplo > div + div { border-top: 1px solid var(--linea); }
 #copias h3:not(:first-child), #espacio, #de-github { margin-top: 20px; }
 #de-github:first-child { margin-top: 0; }
 #de-github { margin-bottom: 20px; }
+#copias fieldset { margin-top: 14px; }
+#copias fieldset + .ayuda { margin: 8px 0 0; }
+#version { margin: 16px 0 0; }
+
+/* Papelera y búsqueda */
+
+#d-buscar { height: 85dvh; } /* Que el campo no se mueva según lo que se encuentre. */
+#d-papelera { min-height: 50dvh; }
+#d-papelera li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; padding: 8px 0; border-bottom: 1px solid var(--linea); }
+#d-papelera li > span { min-width: 0; overflow-wrap: anywhere; }
+#d-papelera small, #hallado small { display: block; color: var(--gris); font-size: .875rem; }
+#d-papelera .boton { flex: none; padding: 0 14px; font-size: .9375rem; }
+#papelera-cerradas { margin: 14px 0 0; }
+#vaciar-papelera { margin-top: 12px; }
+#d-buscar input { width: 100%; height: 48px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--campo); }
+#d-buscar [role=status] { min-height: 1.5em; margin: 8px 0 4px; }
+#hallado h3 { display: flex; align-items: center; gap: 10px; margin-top: 14px; font-size: 1.0625rem; }
+#hallado li { border-bottom: 1px solid var(--linea); }
+#hallado button { width: 100%; min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; }
+#hallado button > span { min-width: 0; overflow-wrap: anywhere; }
+#sin-mirar { margin: 14px 0 0; }
 
 /* Recuperar */
 
@@ -709,13 +744,14 @@ ol a { font-weight: 600; }
   color: var(--papel);
 }
 .aviso button { min-height: 44px; padding: 0 6px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.aviso :focus-visible { outline-color: currentColor; outline-offset: -4px; }
 .aviso .cerrar { min-width: 44px; margin-right: -14px; font-size: 1.375rem; font-weight: 400; text-decoration: none; }
 
 /* Pantalla ancha: todas las listas a la vista para gestionarlas. */
 
 @media (max-width: 759px) {
   body:has(.activa .habituales:not([hidden])) .aviso { bottom: calc(136px + env(safe-area-inset-bottom)); }
-  .lista:not(.activa), .nueva-columna, .dentro :is(.inicio, .pedir-ayuda), #vista-compra:not(.dentro) .columnas { display: none; }
+  .lista:not(.activa), .nueva-columna, .dentro :is(.inicio, .enlaces), #vista-compra:not(.dentro) .columnas { display: none; }
 }
 
 @media (min-width: 760px) {
@@ -766,6 +802,8 @@ ol a { font-weight: 600; }
   #anadir-futura { position: static; order: 0; margin: 0 0 16px; padding: 0; max-width: 520px; }
 
   dialog { width: 440px; margin: auto; border-radius: 18px; padding: 16px 24px 24px; }
+  #d-buscar { height: min(620px, 85dvh); }
+  #d-papelera { min-height: 0; }
   #d-ajustes { margin: calc(var(--alto-barra) + 8px) var(--margen) auto auto; max-height: calc(100dvh - var(--alto-barra) - 24px); } /* Junto a su botón. */
   .aviso { bottom: 32px; }
 }

@@ -1,10 +1,12 @@
 // Interfaz. Pinta lo que hay en el almacén y le pasa lo que hace cada persona.
 
 import * as almacen from './almacen.js';
+import { buscar } from './buscar.js';
 import * as candado from './candado.js';
+import * as cierre from './cierre.js';
 import { escribirCopia, leerCopia, loQueFalta, soloDe } from './copia.js';
 import * as fotos from './fotos.js';
-import { FUTURAS, camposDePartes, esFutura, esTienda, fotosDe, normal, partesDe } from './fusion.js';
+import { FUTURAS, camposDePartes, esFutura, esTienda, fotosDe, iguales, normal, partesDe, vacio } from './fusion.js';
 import { enSingular, nombreConocido, sugerir } from './habituales.js';
 import { MOMENTOS, diaDe, fechasSemana, leerIngredientes, lunesDe, masDias, momentoDe, nombreDia, nombreSemana, porComprar, porMomento, semanaDe, sugerirPlatos, textoMenu } from './menu.js';
 import { mantenerEncendida } from './pantalla.js';
@@ -177,6 +179,7 @@ function pintar() {
   $('#bienvenida').hidden = listas.length > 0;
   $('#indice').hidden = listas.length === 0;
   $('#columnas').hidden = listas.length === 0;
+  $('#buscar').hidden = !Object.keys(almacen.datos().articulos).length;
   $('#vista-compra').classList.toggle('dentro', Boolean(ui.lista));
 
   pintarIndice(listas);
@@ -187,6 +190,8 @@ function pintar() {
   pintarDeOtros();
   if (dCompra.open) pintarCompra();
   if (dAjustes.open) pintarColores();
+  pintarPapelera();
+  if (dBuscar.open) pintarBuscar();
   if (dLista.open && listaEditada) {
     marcarColor(almacen.datos().listas[listaEditada]?.color);
     campoAgrupar.checked = Boolean(almacen.datos().listas[listaEditada]?.agrupar);
@@ -309,6 +314,7 @@ function pintarLlave(raiz, l) {
   $('.encabezado .llave', raiz)?.remove();
   if (l.candado) $('.etiqueta', raiz).after(llave(l));
   const formulario = $('form.cerrada', raiz);
+  $('.una-vez', formulario).hidden = ajustes.leer().cierre !== '0'; // Si se cierran solas, no es verdad.
   $('.retenidos', formulario).hidden = !almacen.retenidos().some(({ id }) => id === l.id);
   if (formulario.dataset.lista === l.id) return;
   formulario.dataset.lista = l.id; // En Futuras, el mismo sirve para todas.
@@ -356,7 +362,7 @@ const estaProtegida = almacen.tieneCandado;
 function quitarComprado(lista) {
   const borrado = almacen.quitarComprado(lista);
   const cuantos = Object.keys(borrado.articulos).length;
-  avisar(cuantos === 1 ? '1 artículo quitado' : `${cuantos} artículos quitados`, () => almacen.restaurar(borrado));
+  avisar(cuantos === 1 ? '1 artículo quitado' : `${cuantos} artículos quitados`, volverAPoner(borrado));
 }
 
 /** Lo que suma una lista, si algo lleva precio: todo, lo ya comprado y cuántos faltan por contar. */
@@ -698,29 +704,66 @@ function resaltar(nodo) {
 }
 
 function borrarConDeshacer(ids, texto) {
-  const borrado = almacen.borrarArticulos(ids);
-  avisar(texto, () => almacen.restaurar(borrado));
+  avisar(texto, volverAPoner(almacen.borrarArticulos(ids)));
+}
+
+/** Para deshacer un borrado. Pasado casi un minuto, sus fotos ya no estarán en GitHub: se vuelven a subir desde aquí. */
+function volverAPoner(borrado) {
+  const cuando = Date.now();
+  return async () => {
+    almacen.restaurar(borrado);
+    if (Date.now() - cuando < 45_000) return;
+    for (const { foto } of Object.values(borrado.articulos)) {
+      const blob = foto && (await fotos.obtener(foto));
+      if (blob) await fotos.guardar(foto, blob);
+    }
+  };
 }
 
 const aviso = $('#aviso');
+const PARA_DESHACER = 15_000;
 let relojAviso;
 let hayVersionNueva = false;
+let conTeclado = false; // Lo último que se ha usado es el teclado, y no el ratón o el dedo.
 
 function avisar(texto, hacer, boton = 'Deshacer') {
   ($('dialog[open]') ?? document.body).append(aviso); // Con una ventana abierta, lo de fuera de ella queda tapado.
-  aviso.replaceChildren(texto, hacer
-    ? el('button', { type: 'button', onclick: () => { quitarAviso(); hacer(); } }, boton)
-    : '');
+  aviso.replaceChildren(texto, ...(hacer ? [
+    el('button', { type: 'button', className: 'hacer', onclick: () => { quitarAviso(); hacer(); } }, boton),
+    el('button', { type: 'button', className: 'cerrar', 'aria-label': 'Quitar este aviso', onclick: quitarAviso }, '×'),
+  ] : []));
   aviso.hidden = false;
+  contarAviso(hacer ? PARA_DESHACER : 3000);
+  // Con el teclado, si lo que se ha usado ya no está, se sigue por aquí. Al escribir no se quita el foco de su sitio.
+  if (hacer && conTeclado && document.activeElement === document.body) $('.hacer', aviso).focus();
+}
+
+function contarAviso(ms) {
   clearTimeout(relojAviso);
-  relojAviso = setTimeout(quitarAviso, hacer ? 7000 : 3000);
+  relojAviso = setTimeout(quitarAviso, ms);
 }
 
 function quitarAviso() {
   clearTimeout(relojAviso);
+  const teniaElFoco = aviso.contains(document.activeElement);
   aviso.hidden = true;
+  if (teniaElFoco) [...document.querySelectorAll('dialog[open] .cerrar, main .volver, #indice button, .nueva-columna')].find((b) => b.getClientRects().length)?.focus({ preventScroll: true });
   if (hayVersionNueva) avisarVersion();
 }
+
+// Mientras se está encima, con el ratón o con el teclado, no se va.
+const esperando = () => $('.hacer', aviso) && !aviso.hidden;
+for (const entra of ['pointerenter', 'focusin']) aviso.addEventListener(entra, () => esperando() && clearTimeout(relojAviso));
+for (const sale of ['pointerleave', 'focusout']) aviso.addEventListener(sale, () => esperando() && contarAviso(PARA_DESHACER / 3));
+
+addEventListener('pointerdown', () => (conTeclado = false), true);
+addEventListener('keydown', (e) => {
+  conTeclado = true;
+  const escribe = e.target.closest?.('textarea, select, input:not([type=checkbox], [type=radio])'); // Ahí deshace lo escrito.
+  if (e.key.toLowerCase() !== 'z' || !(e.ctrlKey || e.metaKey) || e.shiftKey || escribe || !esperando()) return;
+  e.preventDefault();
+  $('.hacer', aviso).click();
+}, true);
 
 // Si algo no cabe en el dispositivo se dice, y la pantalla vuelve a lo que de verdad está guardado. Las ventanas
 // se cierran después de guardar: así, lo escrito sigue ahí.
@@ -1103,6 +1146,7 @@ function abrirLista(id = null, futura = false) {
   $('#campo-candado').hidden = Boolean(id);
   campoCandado.checked = false;
   $('#candado-lista').hidden = !id || lista.cerrada;
+  $('#duplicar-lista').hidden = !id || lista.cerrada || !almacen.articulosDe(id).length;
   $('#candado-lista').textContent = lista?.candado ? 'Cerrarla, o cambiar la contraseña' : 'Poner contraseña';
   campoAgrupar.checked = Boolean(lista?.agrupar);
   $('#mas-sugerencias').replaceChildren(...(id ? [] : sugerencias(futura)));
@@ -1159,15 +1203,40 @@ function sugerencias(futura = false) {
     } }, nombre));
 }
 
+$('#duplicar-lista').onclick = async ({ target: boton }) => {
+  const id = listaEditada;
+  if (!estaAbierta(id)) return dLista.close();
+  boton.disabled = true;
+  try {
+    // En una lista con contraseña cada artículo tiene su foto, que se borra con él.
+    const suyas = estaProtegida(id) ? almacen.articulosDe(id).map((a) => a.foto).filter(Boolean) : [];
+    const nuevas = await fotos.cifradas(suyas, almacen.nuevoId);
+    if (!estaAbierta(id)) return dLista.close();
+    const { id: nueva, deshacer } = almacen.duplicarLista(id, nuevas);
+    dLista.close();
+    entrar(nueva);
+    $(`[data-id="${almacen.articulosDe(nueva)[0]?.id}"]`)?.closest('.lista')?.scrollIntoView({ block: 'nearest' });
+    avisar(`${almacen.buscarLista(nueva).nombre}: lista creada`, () => {
+      deshacer();
+      if (esFutura(almacen.datos(), id)) elegirFutura(id);
+    });
+  } catch (error) {
+    if (error instanceof almacen.ErrorSinSitio) throw error;
+    avisar(error.message);
+  } finally {
+    boton.disabled = false;
+  }
+};
+
 $('#borrar-lista').onclick = () => {
   const id = listaEditada;
   const { nombre, cerrada } = almacen.buscarLista(id) ?? {};
   if (cerrada && !confirm(`${nombre} tiene contraseña y no puedes ver lo que hay. ¿Eliminarla para todos?`)) return;
   dLista.close();
   if (!nombre) return; // La acaba de borrar otra persona.
-  const borrado = almacen.borrarLista(id);
+  const volver = volverAPoner(almacen.borrarLista(id));
   avisar(`${nombre}: lista eliminada`, () => {
-    almacen.restaurar(borrado);
+    volver();
     entrar(id);
   });
 };
@@ -1249,15 +1318,48 @@ $('#quitar-candado').onclick = () => {
 
 $('#cerrar-aqui').onclick = async () => {
   const { nombre } = almacen.buscarLista(listaDelCandado);
-  const suyas = await almacen.cerrarLista(listaDelCandado);
+  const cerrada = await cerrarAqui(listaDelCandado);
   const error = $('.error', fCandado);
   error.textContent = 'Tiene cambios que aún no se han enviado. Prueba cuando haya conexión.';
-  error.hidden = suyas !== null;
-  if (!suyas) return error.scrollIntoView({ block: 'nearest' });
+  error.hidden = cerrada;
+  if (!cerrada) return error.scrollIntoView({ block: 'nearest' });
   dCandado.close();
   avisar(`${nombre}: cerrada en este dispositivo`);
-  await fotos.cerrar(suyas);
 };
+
+const archivosDePapelera = () => new Set(almacen.fotosDePapelera().archivos);
+
+/** Devuelve si se ha podido: con cambios sin enviar, no. */
+async function cerrarAqui(id) {
+  const suyas = await almacen.cerrarLista(id);
+  if (!suyas) return false;
+  await fotos.cerrar(suyas, archivosDePapelera()).then(limpiarFotos).catch(() => {}); // Alguna suya puede haberse quedado suelta.
+  return true;
+}
+
+/** Quita de este dispositivo las que ya no usa nada, tampoco la papelera. */
+function limpiarFotos() {
+  const { local, sueltos } = almacen.leerEstado();
+  const { ids, archivos } = almacen.fotosDePapelera();
+  const enUso = fotosDe({ articulos: Object.assign({}, local.articulos, ...Object.values(sueltos)) });
+  return fotos.limpiarSobrantes(new Set([...enUso, ...ids]), Object.values(local.listas).some((l) => l.cerrada), new Set(archivos));
+}
+
+/** Las que están abiertas en este dispositivo, cuando hace rato que no se usa. */
+async function cerrarSolas() {
+  const abiertas = () => [...almacen.listas(), ...almacen.futuras()].filter((l) => l.candado && !l.cerrada);
+  const cerradas = [];
+  for (const { id, nombre } of abiertas()) {
+    if (!estaAbierta(id) || (await cerrarAqui(id))) cerradas.push({ id, nombre }); // Si comparten contraseña, se cierran a la vez.
+  }
+  if (!cerradas.length) return;
+  // Lo que se estuviera viendo de ellas, tampoco se queda.
+  if (dArticulo.open && cerradas.some(({ id }) => id === editando.original.lista)) dArticulo.close();
+  if (dLista.open && cerradas.some(({ id }) => id === listaEditada)) dLista.close();
+  if (dRecuperar.open) dRecuperar.close();
+  quitarAviso();
+  avisar(cerradas.length === 1 ? `${cerradas[0].nombre} se ha cerrado sola` : `${cerradas.length} listas se han cerrado solas`);
+}
 
 // --- Listas modelo ---
 
@@ -1652,14 +1754,26 @@ function sinEnviar() {
   return nombres.length ? `, menos lo que has cambiado en ${nombres.join(' y ')}: se enviará al abrirla con su contraseña nueva` : '';
 }
 
+/** «Faltan 3 cambios por enviar». */
+const faltaEnviar = (cuantos) => (cuantos === 1 ? 'Falta 1 cambio por enviar' : `Faltan ${cuantos} cambios por enviar`);
+
 function pintarEstado() {
-  const { tipo, repo, hora, mensaje, revisarLlave } = sincro.leerEstado();
+  const { tipo, repo, hora, mensaje, espera, revisarLlave } = sincro.leerEstado();
+  const cuantos = almacen.porEnviar();
   const boton = $('#estado');
-  // Si todo va bien, no se dice nada.
   boton.hidden = !['error', 'sin-conexion'].includes(tipo);
   $('#compartir').hidden = !boton.hidden; // Los dos abren la misma ventana.
-  $('span', boton).textContent = tipo === 'error' ? 'No se comparte' : 'Sin conexión';
-  boton.classList.toggle('error', tipo === 'error');
+  $('span', boton).textContent = (espera ? 'En espera' : tipo === 'error' ? 'No se comparte' : 'Sin conexión') + (cuantos ? ` · ${cuantos}` : '');
+  boton.classList.toggle('error', tipo === 'error' && !espera);
+  // Si todo va bien basta una marca, o cuántos cambios se están enviando.
+  const envio = $('#envio');
+  envio.hidden = !cuantos && tipo !== 'al-dia';
+  envio.textContent = cuantos || '✓';
+  envio.classList.toggle('faltan', cuantos > 0);
+  if (tipo === 'local') envio.hidden = true;
+  $('#compartir').setAttribute('aria-label', envio.hidden ? 'Compartir' : `Compartir. ${cuantos ? faltaEnviar(cuantos) : 'Todo enviado'}`);
+  $('#sin-enviar').hidden = !cuantos || tipo === 'local';
+  $('#sin-enviar').textContent = `${faltaEnviar(cuantos)}${tipo === 'sin-conexion' ? ' cuando haya conexión' : ''}.`;
   pintarQuien();
 
   $('#error-sincro').hidden = tipo !== 'error';
@@ -1670,7 +1784,7 @@ function pintarEstado() {
   $('#sin-conectar').hidden = tipo !== 'local' && !revisarLlave;
   $('#resumen-conexion').textContent = {
     pendiente: `Conectando con ${repo}…`,
-    'al-dia': `Guardada en ${repo}. Al día a las ${new Date(hora).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })}${sinEnviar()}.`,
+    'al-dia': `Guardada en ${repo}. ${cuantos ? 'Mirado' : 'Todo enviado y al día'} a las ${new Date(hora).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })}${sinEnviar()}.`,
     'sin-conexion': `Sin conexión con ${repo}. Puedes seguir usando la lista: los cambios se enviarán solos.`,
     error: `Conectada a ${repo}.`,
   }[tipo] ?? '';
@@ -1894,12 +2008,15 @@ const fAjustes = $('#f-ajustes');
 
 /** Lo que devuelve termina cuando se sabe lo que ocupa. */
 function abrirAjustes() {
-  const { tema, letra, pantalla, nombre } = ajustes.leer();
+  const { tema, letra, pantalla, nombre, recordar, cierre: cuanto } = ajustes.leer();
   const campos = fAjustes.elements;
   campos.nombre.value = nombre ?? '';
   campos.tema.value = tema;
   campos.letra.value = letra;
   campos.pantalla.checked = pantalla;
+  campos.recordar.value = recordar;
+  campos.cierre.value = cuanto;
+  pintarUltimaCopia();
   for (const plegable of dAjustes.querySelectorAll('details')) plegable.open = false;
   decirDeCopia('');
   const espacioDicho = pintarEspacio();
@@ -1913,8 +2030,18 @@ fAjustes.onchange = ({ target }) => {
   if (target.closest('.colores') || target.name === 'nombre') return; // Cada paleta y el nombre se ocupan de lo suyo.
   ajustes.cambiar({ [target.name]: target.type === 'checkbox' ? target.checked : target.value });
   revisarPantalla();
+  pintarRecordatorio();
+  cierre.apuntarUso(); // El tiempo cuenta desde ahora.
   if (target.name === 'letra') target.closest('fieldset').scrollIntoView({ block: 'nearest' }); // Al crecer todo, se iría de la vista.
 };
+// Los de la copia están fuera del formulario, aunque son suyos.
+$('#copias fieldset').onchange = (e) => fAjustes.onchange(e);
+{
+  // GitHub pone a todos los archivos la fecha en la que se publicaron. Si no la dice, aquí sale la de ahora: no vale.
+  const publicada = new Date(document.lastModified);
+  $('#version').hidden = !(performance.timeOrigin - publicada > 5000);
+  $('#version').textContent = `Versión del ${publicada.toLocaleString('es', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`;
+}
 fAjustes.elements.nombre.oninput = ({ target }) => ponerNombre(target.value.trim());
 fAjustes.onsubmit = (e) => {
   e.preventDefault();
@@ -2053,6 +2180,10 @@ const DE_LA_AYUDA = {
   menu: () => ver({ vista: 'menu', lista: null }),
   compartir: () => abrirCompartir(),
   copias: () => irAAjustes('#copias'),
+  papelera: () => abrirPapelera(),
+  buscar: () => abrirBuscar(),
+  cierre: () => irAAjustes('#cierre-solo'),
+  recordar: () => irAAjustes('#copias fieldset'),
   candado: () => {
     abrirLista(null, ui.vista === 'futuras');
     campoCandado.checked = true;
@@ -2065,7 +2196,179 @@ for (const boton of dAyuda.querySelectorAll('[data-ir]')) {
   };
 }
 
+// --- Buscar ---
+
+const dBuscar = $('#d-buscar');
+const { texto: campoBuscar } = $('form', dBuscar).elements;
+
+function abrirBuscar() {
+  campoBuscar.value = '';
+  pintarBuscar();
+  abrir(dBuscar);
+  campoBuscar.focus();
+}
+
+function pintarBuscar() {
+  const todas = [...almacen.listas(), ...almacen.futuras()];
+  const escrito = campoBuscar.value.trim();
+  const hallado = buscar(todas.filter((l) => !l.cerrada).map((l) => ({ ...l, articulos: almacen.articulosDe(l.id) })), escrito);
+  const cerradas = todas.filter((l) => l.cerrada).map((l) => l.nombre);
+  const cuantos = hallado.reduce((suma, { articulos }) => suma + articulos.length, 0);
+  $('[role=status]', dBuscar).textContent = !escrito ? '' : !cuantos ? 'No está en ninguna lista.' : cuantos === 1 ? '1 resultado' : `${cuantos} resultados`;
+  $('#sin-mirar').hidden = !escrito || !cerradas.length;
+  $('#sin-mirar').textContent = `No se ha mirado en ${cerradas.join(', ')}: hay que abrir${cerradas.length === 1 ? 'la' : 'las'} antes con su contraseña.`;
+  rellenar($('#hallado'), hallado.map(({ lista: { id, nombre, color, futura }, articulos }) => ({ id, nombre, color, futura, articulos })), ({ id, nombre, color, futura, articulos }) =>
+    el('section', color && { 'data-color': color },
+      el('h3', null, el('span', { className: color ? 'punto' : 'punto vacio' }), futura ? `${nombre} (Futuras)` : nombre),
+      el('ul', null, ...articulos.map((a) => el('li', null,
+        el('button', { type: 'button', onclick: () => irA(id, a.id) },
+          el('span', null, a.texto, a.hecho && el('small', null, 'Comprado')), a.cantidad && el('b', null, verCantidad(a.cantidad))))))));
+}
+
+campoBuscar.oninput = pintarBuscar;
+$('form', dBuscar).onsubmit = (e) => {
+  e.preventDefault();
+  campoBuscar.blur(); // Que se cierre el teclado y se vea lo que hay.
+};
+$('#buscar').onclick = abrirBuscar;
+
+/** Entra en la lista y enseña dónde está ese artículo. */
+function irA(lista, id) {
+  dBuscar.close();
+  entrar(lista);
+  const nodo = [...document.querySelectorAll(`[data-id="${id}"]`)].find((n) => n.getClientRects().length);
+  nodo?.scrollIntoView({ block: 'center' });
+  resaltar(nodo);
+}
+
+// --- Papelera ---
+
+const dPapelera = $('#d-papelera');
+
+function abrirPapelera() {
+  if (dAjustes.open) dAjustes.close();
+  abrir(dPapelera);
+  pintarPapelera();
+}
+
+const relativo = new Intl.RelativeTimeFormat('es', { numeric: 'auto' });
+const haceCuanto = (momento) => relativo.format(-Math.round((new Date(`${diaDe()}T00:00Z`) - new Date(`${diaDe(new Date(momento))}T00:00Z`)) / 86_400_000), 'day');
+
+function pintarPapelera() {
+  const { entradas, cerradas } = almacen.papelera();
+  $('.enlaces .ver-papelera').hidden = !entradas.length && !cerradas.length;
+  if (!dPapelera.open) return;
+  const { listas } = almacen.datos();
+  const filas = entradas.map((e) => {
+    const { tipo, id, registro, lista, en, articulos } = e;
+    const cuantos = Object.keys(articulos ?? {}).length;
+    const de = lista === FUTURAS ? 'Varios' : (listas[lista] ?? en)?.nombre ?? 'Una lista que ya no está';
+    const detalle = tipo === 'plato' ? `Menú, ${nombreDia(registro.dia)}`
+      : tipo === 'articulo' ? de
+      : registro.cerrada ? 'Lista con contraseña' : `Lista entera, ${cuantos === 1 ? '1 cosa' : cuantos ? `${cuantos} cosas` : 'vacía'}`;
+    return { tipo, id, nombre: tipo === 'lista' ? registro.nombre : registro.texto, cantidad: registro.cantidad, detalle: `${detalle} · ${haceCuanto(e.cuando)}` };
+  });
+  $('.nada', dPapelera).hidden = filas.length > 0 || cerradas.length > 0;
+  $('#vaciar-papelera').hidden = !filas.length && !cerradas.length;
+  $('#papelera-cerradas').hidden = !cerradas.length;
+  $('#papelera-cerradas').textContent = cerradas.map(({ nombre, cuantos }) => `Hay ${cuantos === 1 ? '1 cosa' : `${cuantos} cosas`} de ${nombre}. Para verlo, abre antes la lista con su contraseña.`).join(' ');
+  rellenar($('ul', dPapelera), filas, ({ tipo, id, nombre, cantidad, detalle }) =>
+    el('li', null,
+      el('span', null, nombre, cantidad && el('b', null, ` ${verCantidad(cantidad)}`), el('small', null, detalle)),
+      el('button', { type: 'button', className: 'boton', 'aria-label': `Recuperar ${nombre}`, onclick: (ev) => sacar(tipo, id, ev.target) }, 'Recuperar')));
+}
+
+async function sacar(tipo, id, boton) {
+  const buscada = () => almacen.papelera().entradas.find((e) => e.tipo === tipo && e.id === id);
+  const entrada = buscada();
+  if (!entrada) return;
+  boton.disabled = true;
+  const preparada = { ...entrada };
+  try {
+    if (tipo === 'articulo') preparada.registro = await conSuFoto(entrada.registro, entrada.lista);
+    if (tipo === 'lista') preparada.articulos = Object.fromEntries(await Promise.all(Object.entries(entrada.articulos ?? {}).map(async ([a, r]) => [a, await conSuFoto(r, id)])));
+  } catch {
+    boton.disabled = false;
+    return avisar('No queda sitio en este dispositivo para las fotos.');
+  }
+  if (!buscada()) return; // Entretanto ha vuelto, o se ha cerrado su lista.
+  const deshacer = almacen.sacarDePapelera(preparada);
+  const nombre = tipo === 'lista' ? entrada.registro.nombre : entrada.registro.texto;
+  avisar(entrada.registro.cerrada ? `${nombre}: recuperada. Se abre con la contraseña que tenía` : `${nombre}: vuelve a estar`, deshacer);
+  if (conTeclado) ($('ul button', dPapelera) ?? $('.cerrar', dPapelera)).focus();
+}
+
+/** De GitHub se habrá borrado ya: se vuelve a subir desde aquí. Si no está en el dispositivo, vuelve sin foto. */
+async function conSuFoto({ foto, ...registro }, lista) {
+  const blob = foto && (await fotos.obtener(foto));
+  if (!blob) return registro;
+  const suya = estaProtegida(lista) && !candado.partirFoto(foto).clave ? candado.nuevaFoto(almacen.nuevoId()) : foto;
+  await fotos.guardar(suya, blob);
+  return { ...registro, foto: suya };
+}
+
+$('#vaciar-papelera').onclick = () => {
+  if (!confirm('Lo que hay en la papelera de este dispositivo ya no se podrá recuperar desde aquí. ¿Vaciarla?')) return;
+  almacen.vaciarPapelera();
+  $('.cerrar', dPapelera).focus();
+};
+for (const boton of document.querySelectorAll('.ver-papelera')) boton.onclick = abrirPapelera;
+
+/**
+ * Deja lista la papelera después de cada cambio: cifra lo que no puede quedar a la vista y guarda aquí las fotos de lo
+ * que se acaba de borrar, que de GitHub desaparecen en un minuto.
+ */
+const fotosMiradas = new Set();
+async function cuidarPapelera() {
+  const suyas = await almacen.sellarPapelera();
+  if (suyas.length) await fotos.cerrar(suyas, archivosDePapelera());
+  for (const id of almacen.fotosDePapelera().ids) {
+    if (fotosMiradas.has(id)) continue;
+    fotosMiradas.add(id);
+    await fotos.obtener(id);
+  }
+}
+
 // --- Copias de seguridad ---
+
+const CLAVE_COPIA = 'compra:copia'; // { guardada, aplazada }: cuándo se guardó la última y cuándo se dijo «ahora no».
+const APLAZA = 7; // Días.
+
+function leerUltimaCopia() {
+  try {
+    return JSON.parse(localStorage.getItem(CLAVE_COPIA)) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+function apuntarCopia(cambios) {
+  localStorage.setItem(CLAVE_COPIA, JSON.stringify({ ...leerUltimaCopia(), ...cambios }));
+  pintarRecordatorio();
+  pintarUltimaCopia();
+}
+
+function pintarUltimaCopia() {
+  const { guardada } = leerUltimaCopia();
+  $('#ultima-copia').hidden = !guardada;
+  $('#ultima-copia').textContent = `La última la guardaste aquí ${haceCuanto(guardada ?? 0)}.`;
+}
+
+/** Solo lo ve quien lo ha pedido en Ajustes, cuando ya toca. */
+function pintarRecordatorio() {
+  const cada = Number(ajustes.leer().recordar);
+  const { guardada = 0, aplazada = 0 } = leerUltimaCopia();
+  const hace = (momento) => (Date.now() - momento) / 86_400_000;
+  const toca = cada > 0 && hace(guardada) >= cada && hace(aplazada) >= Math.min(APLAZA, cada);
+  $('#recordatorio').hidden = !toca || iguales(almacen.datos(), vacio());
+  $('#recordatorio small').textContent = guardada ? `La última la guardaste ${haceCuanto(guardada)}.` : 'Aún no has guardado ninguna en este dispositivo.';
+}
+
+$('#recordatorio .icono').onclick = () => {
+  apuntarCopia({ aplazada: Date.now() });
+  avisar('Te lo recordaré dentro de una semana');
+};
+$('#recordatorio .principal').onclick = ({ target }) => guardarCopia(target);
 
 const dRecuperar = $('#d-recuperar');
 const errorCopia = $('#copias .error');
@@ -2073,12 +2376,16 @@ const fRecuperar = $('form', dRecuperar);
 let copia; // De dónde se recupera: { datos, foto(archivo), archivos(), grupos }.
 
 function decirDeCopia(texto) {
+  if (texto && !dAjustes.open) return avisar(texto);
   errorCopia.textContent = texto;
   errorCopia.hidden = !texto;
   if (texto) errorCopia.scrollIntoView({ block: 'nearest' });
 }
 
-$('#guardar-copia').onclick = async ({ target: boton }) => {
+$('#guardar-copia').onclick = ({ target }) => guardarCopia(target);
+
+/** Desde Ajustes o desde el recordatorio. */
+async function guardarCopia(boton) {
   boton.disabled = true;
   decirDeCopia('');
   try {
@@ -2097,6 +2404,8 @@ $('#guardar-copia').onclick = async ({ target: boton }) => {
     el('a', { href: url, download: `lista-compra-${diaDe()}.json` }).click();
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
     boton.textContent = 'Copia guardada';
+    apuntarCopia({ guardada: Date.now() });
+    if (!dAjustes.open) avisar('Copia guardada');
     const pegas = [
       faltan && `${faltan === 1 ? 'falta una foto que no se ha podido' : `faltan ${faltan} fotos que no se han podido`} descargar`,
       faltanCerradas && 'pueden faltar fotos de las listas con contraseña que tienes cerradas',
@@ -2109,7 +2418,7 @@ $('#guardar-copia').onclick = async ({ target: boton }) => {
     boton.disabled = false;
     setTimeout(() => (boton.textContent = 'Guardar copia'), 3000);
   }
-};
+}
 
 /**
  * Añade a `contenido` las fotos de las listas sin abrir. No se sabe cuáles son: van todas las que no son de otra,
@@ -2354,13 +2663,17 @@ almacen.firmarComo(() => ajustes.leer().nombre);
 almacen.alCambiar(({ deOtros: cambios }) => {
   apuntarDeOtros(cambios);
   pintar();
+  pintarEstado();
+  cuidarPapelera().catch(() => {});
   for (const { id } of cambios) resaltar($(`[data-id="${id}"]`));
 });
 document.addEventListener('visibilitychange', () => {
   // En pantalla ancha están todas a la vista: se dan por vistas al dejar la aplicación.
   if (document.hidden && ancha.matches) almacen.darPorVisto();
   pintar(); // Al volver puede ser ya otro día.
+  pintarRecordatorio();
 });
+await cierre.iniciar(() => Number(ajustes.leer().cierre), cerrarSolas);
 sincro.iniciar(() => {
   pintarEstado();
   vigilarEspacio();
@@ -2373,17 +2686,14 @@ else if (history.state.dialogo) history.back(); // Se ha recargado con una venta
 revisarPantalla();
 pintar();
 pintarEstado();
+pintarRecordatorio();
 const alEnsanchar = () => ancha.matches && ui.lista && irAInicio(); // Al girar una tableta, por ejemplo.
 ancha.addEventListener('change', alEnsanchar);
 alEnsanchar();
 mirarInvitacion();
 addEventListener('hashchange', mirarInvitacion);
 mirarCompartido();
-{
-  const { local, sueltos } = almacen.leerEstado();
-  const enUso = fotosDe({ articulos: Object.assign({}, local.articulos, ...Object.values(sueltos)) });
-  fotos.limpiarSobrantes(enUso, Object.values(local.listas).some((l) => l.cerrada)).catch(() => {});
-}
+cuidarPapelera().then(limpiarFotos).catch(() => {});
 
 navigator.storage?.persist?.(); // Que el navegador no borre los datos si le falta espacio.
 
