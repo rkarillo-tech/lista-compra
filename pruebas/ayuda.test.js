@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
 import { buscar } from '../js/buscar.js';
+import { juntarTextos } from '../js/juntar.js';
+import { ajustar } from '../js/menu.js';
 import { DIAS } from '../js/papelera.js';
 import { euros, importe, leerPrecio, separar, verCantidad } from '../js/texto.js';
 
@@ -20,6 +22,11 @@ test('los ejemplos de la ayuda son lo que hace la aplicación', () => {
     const [texto] = queda.split(', en ');
     assert.equal(buscar([{ articulos: [{ texto }, { texto: 'Otra cosa' }] }], escrito)[0]?.articulos.length, 1);
   }
+  const personas = ejemplos('ejemplos-personas');
+  assert.ok(personas.length >= 3);
+  for (const [cuatro, seis] of personas) assert.equal(ajustar(cuatro, 6 / 4), seis);
+  const [[, uno], [, otro], [, queda]] = ejemplos('ejemplos-juntar');
+  assert.equal(juntarTextos('Cita', otro, uno).replace('\n', ''), queda);
   const precios = ejemplos('ejemplos-precio');
   assert.ok(precios.length >= 2);
   for (const [escrito, queda] of precios) {

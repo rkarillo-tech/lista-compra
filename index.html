@@ -21,9 +21,10 @@
 
   <header class="barra" hidden>
     <nav class="vistas" aria-label="Secciones">
-      <button type="button" data-vista="compra"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.5L12 4l8.5 7.5M6 9.5V20h12V9.5"/></svg>Inicio</button>
+      <button type="button" data-vista="compra"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.5L12 4l8.5 7.5M6 9.5V20h12V9.5"/></svg><span>Inicio</span></button>
       <button type="button" data-vista="futuras">Futuras</button>
       <button type="button" data-vista="menu">Menú</button>
+      <button type="button" data-vista="notas">Notas</button>
     </nav>
     <div role="status"><button type="button" id="estado" class="estado" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4L21 19.5H3zM12 10v4.5M12 16.8v.4"/></svg><span></span></button></div>
     <button type="button" id="compartir" class="discreto"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="8" r="3.8"/><path d="M3 20c0-4 3-6.3 7-6.3 1.7 0 3.2.4 4.4 1.2M18.5 14v7M15 17.5h7"/></svg><span>Compartir</span><b id="envio" hidden></b></button>
@@ -123,6 +124,16 @@
       <ul id="dias" class="dias"></ul>
       <div class="pie"><button type="button" id="pasar" class="ancho"></button></div>
     </section>
+
+    <section id="vista-notas" aria-label="Notas" hidden>
+      <header class="encabezado">
+        <button type="button" class="icono volver" aria-label="Volver a Inicio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 5.5L4.5 12l6.5 6.5"/></svg></button>
+        <h2><span class="etiqueta">Notas</span></h2>
+      </header>
+      <p id="sin-notas" class="nada">Para lo que no es de comprar: el teléfono del fontanero, las medidas de la cortina o lo que falta por hacer. Con casillas y con foto, si te ayudan.</p>
+      <ul id="notas" class="notas"></ul>
+      <div class="pie"><button type="button" id="nueva-nota" class="ancho principal">Nueva nota</button></div>
+    </section>
   </main>
 
   <div id="aviso" class="aviso" role="status" hidden></div>
@@ -137,6 +148,10 @@
   </template>
   <template id="llave-abierta">
     <svg class="llave" viewBox="0 0 24 24" role="img" aria-label="Con contraseña, abierta aquí"><path d="M5.5 11h13v9h-13zM8 11V7.5a4 4 0 0 1 7.8-1.2"/></svg>
+  </template>
+
+  <template id="chincheta">
+    <svg class="chincheta" viewBox="0 0 24 24" role="img" aria-label="Fijada"><path d="M9 4h6l-.8 6 3.3 3.2V15h-11v-1.8L9.8 10zM12 15v5.5"/></svg>
   </template>
 
   <template id="plantilla-cerrada">
@@ -219,7 +234,7 @@
       <label class="campo">Nota
         <textarea name="nota" rows="2" maxlength="1000" placeholder="Talla, tienda, enlace…"></textarea>
       </label>
-      <fieldset id="partes">
+      <fieldset id="partes" class="casillas">
         <legend>Qué incluye</legend>
         <ul class="elegir"></ul>
         <div class="anadir">
@@ -270,21 +285,56 @@
     </form>
   </dialog>
 
+  <dialog id="d-nota" aria-labelledby="t-nota">
+    <header>
+      <h2 id="t-nota"></h2>
+      <button type="button" class="icono cerrar" aria-label="Cerrar">×</button>
+    </header>
+    <form id="f-nota">
+      <input name="titulo" aria-label="Título" placeholder="Título, si quieres" maxlength="80" autocomplete="off" enterkeyhint="next">
+      <textarea name="texto" aria-label="Texto de la nota" placeholder="Escribe aquí…" rows="5" maxlength="10000"></textarea>
+      <fieldset id="casillas" class="casillas">
+        <legend>Casillas para marcar</legend>
+        <ul class="elegir"></ul>
+        <div class="anadir">
+          <input form="f-casilla" name="texto" aria-label="Añadir una casilla" placeholder="Llamar al seguro…" autocomplete="off" enterkeyhint="done" maxlength="100">
+          <button form="f-casilla" aria-label="Añadir la casilla">+</button>
+        </div>
+      </fieldset>
+      <div class="foto">
+        <img id="foto-nota" alt="" hidden>
+        <div class="acciones">
+          <label class="boton tactil"><input type="file" accept="image/*" capture="environment" id="hacer-foto-nota">Hacer foto</label>
+          <label class="boton"><input type="file" accept="image/*" id="elegir-foto-nota"><span></span></label>
+          <button type="button" id="quitar-foto-nota" class="discreto">Quitar foto</button>
+        </div>
+      </div>
+      <label class="interruptor"><span>Fijar arriba<small>Sale antes que las demás.</small></span><input type="checkbox" role="switch" name="fijada"></label>
+      <button type="button" id="candado-nota" class="boton ancho"></button>
+      <p class="ayuda">Se guarda sola.</p>
+      <footer>
+        <button type="button" id="borrar-nota" class="discreto peligro">Eliminar</button>
+        <button class="principal">Listo</button>
+      </footer>
+    </form>
+    <form id="f-casilla"></form>
+  </dialog>
+
   <dialog id="d-candado" aria-labelledby="t-candado">
     <header>
       <h2 id="t-candado"></h2>
       <button type="button" class="icono cerrar" aria-label="Cerrar">×</button>
     </header>
     <div id="con-candado">
-      <p class="ayuda">En este dispositivo ya está abierta. Si se lo dejas a alguien, puedes cerrarla: para verla habrá que escribir la contraseña.</p>
+      <p class="ayuda">En este dispositivo ya está abierta. Si lo dejas a alguien, puedes cerrarla: para verla habrá que escribir la contraseña.</p>
       <button type="button" id="cerrar-aqui" class="boton ancho">Cerrarla en este dispositivo</button>
       <button type="button" id="quitar-candado" class="discreto peligro">Quitar la contraseña</button>
     </div>
     <form id="f-candado">
       <h3>Cambiar la contraseña</h3>
-      <p class="ayuda">Lo que hay dentro se guarda cifrado. Los demás ven el nombre de la lista, pero para abrirla necesitan la contraseña: dísela tú a quien quieras.</p>
-      <p><b>Si se olvida, nadie podrá recuperar la lista.</b></p>
-      <p class="ayuda" id="ya-visto">Lo que ya tenía la lista se ha compartido sin contraseña, y sigue en el historial de GitHub.</p>
+      <p class="ayuda">Lo que hay dentro se guarda cifrado. Los demás ven <span id="lo-que-ven"></span>, pero para abrirla necesitan la contraseña: dísela tú a quien quieras.</p>
+      <p><b>Si se olvida, nadie podrá recuperar lo que hay.</b></p>
+      <p class="ayuda" id="ya-visto">Lo que ya tenía se ha compartido sin contraseña, y sigue en el historial de GitHub.</p>
       <label class="campo">Contraseña nueva
         <span class="clave"><input name="contrasena" type="password" required autocomplete="new-password" autocapitalize="off" spellcheck="false" maxlength="100" placeholder="Mejor varias palabras"><button type="button" class="ver-clave">Ver</button></span>
       </label>
@@ -309,6 +359,21 @@
       <label class="campo">Ingredientes, para pasarlos a la compra
         <textarea name="ingredientes" rows="4" maxlength="2000" placeholder="Uno en cada línea:&#10;Lentejas&#10;2 zanahorias&#10;200 g de chorizo"></textarea>
       </label>
+      <div id="personas">
+        <fieldset id="son-para">
+          <legend>¿Para cuántas personas son estas cantidades? Luego se ajustan solas para más o para menos</legend>
+          <div class="opciones"></div>
+        </fieldset>
+        <div id="para" class="campo">
+          <label for="cuantas-personas">Para cuántas personas</label>
+          <div class="pasos">
+            <button type="button" aria-label="Una persona menos">−</button>
+            <input id="cuantas-personas" inputmode="numeric" maxlength="2" autocomplete="off">
+            <button type="button" aria-label="Una persona más">+</button>
+          </div>
+          <p class="ayuda">Al cambiarlo se ajustan las cantidades de arriba. <button type="button"></button></p>
+        </div>
+      </div>
       <label class="campo">Nota
         <textarea name="nota" rows="1" maxlength="1000" placeholder="Enlace de la receta, quién cocina…"></textarea>
       </label>
@@ -435,12 +500,12 @@
 
     <details>
       <summary>Encontrar algo entre todas las listas</summary>
-      <p>En Inicio, toca <b>Buscar</b>. Mira a la vez en todas las tiendas y en Futuras, también en las notas. No importan las tildes ni si falta un trozo:</p>
+      <p>En Inicio, toca <b>Buscar</b>. Mira a la vez en todas las tiendas, en Futuras y en Notas. No importan las tildes ni si falta un trozo:</p>
       <dl class="ejemplo" id="ejemplos-buscar">
         <div><dt>limon</dt><dd>Limones, en Frutería</dd></div>
         <div><dt>pila</dt><dd>Pilas AA, en Ferretería</dd></div>
       </dl>
-      <p>Toca un resultado para ir a su lista. En las listas con contraseña que tengas cerradas no se mira.</p>
+      <p>Toca un resultado para ir hasta él. En las listas y notas con contraseña que tengas cerradas no se mira.</p>
       <button type="button" class="boton" data-ir="buscar">Buscar algo</button>
     </details>
 
@@ -500,7 +565,36 @@
         <div><dt>A la compra</dt><dd>Lentejas <b>400 g</b><br>Zanahorias <b>×5</b><br>Puerro</dd></div>
       </dl>
       <p>Antes de pasarlos puedes quitar lo que ya tengas en casa. Y si repites un plato otro día, se sugiere ya con sus ingredientes.</p>
+      <p>¿Vienen invitados? Abre el plato y di <b>para cuántas personas</b> son las cantidades. Luego sube o baja el número, y se ajustan solas. Por ejemplo, de 4 a 6:</p>
+      <dl class="ejemplo" id="ejemplos-personas">
+        <div><dt>400 g de lentejas</dt><dd>600 g de lentejas</dd></div>
+        <div><dt>1 cebolla</dt><dd>1,5 cebollas</dd></div>
+        <div><dt>2 zanahorias</dt><dd>3 zanahorias</dd></div>
+        <div><dt>Sal</dt><dd>Sal</dd></div>
+      </dl>
+      <p>Lo que no lleva cantidad se queda igual. Al pasarlo a la compra, media cebolla cuenta como una entera.</p>
       <button type="button" class="boton" data-ir="menu">Ir al Menú</button>
+    </details>
+
+    <details data-de="notas">
+      <summary>Apuntar lo que no es de comprar</summary>
+      <p>En <b>Notas</b> cabe cualquier cosa que queráis tener a mano:</p>
+      <dl class="ejemplo">
+        <div><dt>Fontanero</dt><dd>Luis, 600 111 222<br>Viene los lunes</dd></div>
+        <div><dt>Cortina del salón</dt><dd>240 × 180 cm, y una foto</dd></div>
+        <div><dt>Papeleo</dt><dd>✓ Llamar al seguro<br>Pagar el IBI</dd></div>
+      </dl>
+      <p>El título no hace falta: si no lo pones, hace de título la primera línea. Las <b>casillas</b> se marcan en la propia tarjeta, sin abrirla.</p>
+      <p>No hay que guardar: se guarda sola. Si quitas algo sin querer, al cerrarla puedes tocar <b>Deshacer</b>.</p>
+      <p>Con <b>Fijar arriba</b>, sale antes que las demás <span data-dibujo="#chincheta"></span>.</p>
+      <p>Podéis escribir en la misma nota a la vez. Se junta lo de los dos, y si cambiáis la misma línea se quedan las dos versiones:</p>
+      <dl class="ejemplo" id="ejemplos-juntar">
+        <div><dt>Ana</dt><dd>Cita el lunes</dd></div>
+        <div><dt>Luis</dt><dd>Cita el martes</dd></div>
+        <div><dt>Queda</dt><dd>Cita el lunes<br>Cita el martes</dd></div>
+      </dl>
+      <p>Con <b>Poner contraseña</b>, los demás verán que hay una nota y su título, pero no lo que dice. Si es un secreto, ponla antes de escribirlo.</p>
+      <button type="button" class="boton" data-ir="notas">Ir a Notas</button>
     </details>
 
     <details>
@@ -560,7 +654,7 @@
       </dl>
       <p>Si queda algo por enviar, se cierran en cuanto se envíe.</p>
       <p><b>Apúntala en un sitio seguro: si se olvida, nadie puede recuperar la lista.</b></p>
-      <p>Para una lista que ya tienes, toca su lápiz <span data-dibujo="#lapiz"></span> y <b>Poner contraseña</b>.</p>
+      <p>Para una lista que ya tienes, toca su lápiz <span data-dibujo="#lapiz"></span> y <b>Poner contraseña</b>. También se puede en una nota, al abrirla.</p>
       <button type="button" class="boton" data-ir="candado">Crear una lista con contraseña</button>
       <button type="button" class="boton" data-ir="cierre">Que se cierren solas</button>
     </details>
@@ -573,6 +667,7 @@
         <div><dt>Bufanda</dt><dd>Regalos · ayer</dd></div>
         <div><dt>Viajes</dt><dd>Lista entera, 8 cosas · hace 3 días</dd></div>
         <div><dt>Lentejas</dt><dd>Menú, lunes 28 · hoy</dd></div>
+        <div><dt>Fontanero</dt><dd>Nota · hoy</dd></div>
       </dl>
       <p>También está lo que borren los demás, si te ha llegado antes de que lo borraran. Lo que ya se compró, no. Cada aparato tiene su papelera: vaciar la tuya no vacía las otras.</p>
       <button type="button" class="boton" data-ir="papelera">Ver la papelera</button>
@@ -587,7 +682,7 @@
 
     <details>
       <summary>Guardar una copia por si acaso</summary>
-      <p>En Ajustes, <b>Guardar copia</b> te da un archivo con las listas, el menú y las fotos. Guárdalo donde quieras. Sirve si no compartes la lista, o si un día pierdes la cuenta de GitHub.</p>
+      <p>En Ajustes, <b>Guardar copia</b> te da un archivo con las listas, el menú, las notas y las fotos. Guárdalo donde quieras. Sirve si no compartes la lista, o si un día pierdes la cuenta de GitHub.</p>
       <p>Si quieres que te lo recuerde, elige cada cuánto. De entrada no recuerda nada, y solo lo verá quien lo active en su aparato:</p>
       <dl class="ejemplo">
         <div><dt>Tú eliges «Cada mes»</dt><dd>Al mes sale en Inicio <b>Guarda una copia</b></dd></div>
@@ -653,7 +748,7 @@
       </fieldset>
       <label class="interruptor">Pantalla encendida en las listas<input type="checkbox" role="switch" name="pantalla"></label>
       <fieldset id="cierre-solo">
-        <legend>Cerrar las listas con contraseña si no se usan en</legend>
+        <legend>Cerrar las listas y notas con contraseña si no se usan en</legend>
         <div class="opciones">
           <label><input type="radio" name="cierre" value="0">Nunca</label>
           <label><input type="radio" name="cierre" value="5">5 min</label>
@@ -672,7 +767,7 @@
         <button type="button" id="otro-dia" class="boton">Recuperar de otro día</button>
       </div>
       <h3>Copia de seguridad</h3>
-      <p class="ayuda">Un archivo con las listas, el menú y las fotos, para guardarlo donde quieras. De una copia puedes recuperar lo que se haya perdido, sin borrar lo que tengas ahora.</p>
+      <p class="ayuda">Un archivo con las listas, el menú, las notas y las fotos, para guardarlo donde quieras. De una copia puedes recuperar lo que se haya perdido, sin borrar lo que tengas ahora.</p>
       <button type="button" id="guardar-copia" class="boton">Guardar copia</button>
       <label class="boton"><input type="file" accept=".json,application/json" id="abrir-copia">Recuperar de una copia</label>
       <p class="error" role="alert" hidden></p>
@@ -714,7 +809,7 @@
 
   <dialog id="d-buscar" aria-labelledby="t-buscar">
     <header>
-      <h2 id="t-buscar">Buscar en todas las listas</h2>
+      <h2 id="t-buscar">Buscar en listas y notas</h2>
       <button type="button" class="icono cerrar" aria-label="Cerrar">×</button>
     </header>
     <form>

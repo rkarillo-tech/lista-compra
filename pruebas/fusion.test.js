@@ -395,3 +395,14 @@ test('una firma estropeada en el archivo no rompe nada', () => {
   const { datos } = leerArchivo(JSON.stringify({ rev: 1, listas: base.listas, articulos: { x: { lista: 'm', texto: 'X', creado: 1, de: { a: 1 }, tocado: 'ayer' } } }));
   assert.deepEqual(datos.articulos.x, { lista: 'm', texto: 'X', creado: 1 });
 });
+
+test('las personas de un plato van con las cantidades de quien las cambió', () => {
+  const con = (plato) => ({ ...vacio(), menu: { p: { dia: '2026-12-01', texto: 'Lentejas', ingredientes: '400 g', personas: 4, creado: 1, ...plato } } });
+  const unir = (mio, suyo) => {
+    const { ingredientes, personas } = fusionar(con(), con(mio), con(suyo)).menu.p;
+    return [ingredientes, personas];
+  };
+  assert.deepEqual(unir({ ingredientes: '600 g', personas: 6 }, { nota: 'Hola' }), ['600 g', 6]);
+  assert.deepEqual(unir({ nota: 'Hola' }, { ingredientes: '200 g', personas: 2 }), ['200 g', 2]);
+  assert.deepEqual(unir({ ingredientes: '450 g' }, { ingredientes: '600 g', personas: 6 }), ['450 g', 4]);
+});

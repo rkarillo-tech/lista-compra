@@ -1,11 +1,18 @@
 // Formato del archivo lista.json y fusión de cambios. Sin DOM ni red: se prueba con `npm test`.
 
+import { juntarTextos } from './juntar.js';
+
 // Hay listas de tiendas y listas de Futuras, que llevan `futura: true`. Los artículos con
 // `lista: FUTURAS` son los de la lista de Futuras que hay siempre, aunque no esté en `listas`.
+//
+// Cada nota es también una lista, con `apunte: true`: así puede tener contraseña, ir a la papelera o a una copia
+// como las demás. Su nombre es el título, y dentro hay un solo artículo, con `cuerpo: true`: su `nota` es el texto,
+// y lo que incluye, las casillas. Lleva además `futura: true` porque quien tenga una versión anterior la ve en Futuras.
 export const FUTURAS = 'futuras';
-export const esFutura = (datos, id) => id === FUTURAS || datos.listas[id]?.futura === true;
-/** Una lista donde se compra: ni de Futuras ni una lista modelo, que lleva `modelo: true`. */
-export const esTienda = (datos, id) => !esFutura(datos, id) && !datos.listas[id]?.modelo;
+export const esNota = (datos, id) => datos.listas[id]?.apunte === true;
+export const esFutura = (datos, id) => id === FUTURAS || (datos.listas[id]?.futura === true && !esNota(datos, id));
+/** Una lista donde se compra: ni de Futuras, ni una nota, ni una lista modelo, que lleva `modelo: true`. */
+export const esTienda = (datos, id) => !esFutura(datos, id) && !esNota(datos, id) && !datos.listas[id]?.modelo;
 
 const ID_VALIDO = /^[\w-]{1,60}$/;
 const CANDADO_VALIDO = /^[\w-]+\.[\w-]+$/; // Cómo es, en candado.js.
@@ -53,7 +60,7 @@ export function leerArchivo(texto) {
       creada: Number(l.creada) || 0,
       color: cadena(l.color),
       pasillos: cadena(l.pasillos),
-      ...Object.fromEntries(['futura', 'oculta', 'modelo', 'agrupar'].map((c) => [c, l[c] === true])),
+      ...Object.fromEntries(['futura', 'oculta', 'modelo', 'agrupar', 'apunte', 'sinTitulo', 'fijada'].map((c) => [c, l[c] === true])),
       candado: undefined,
       cerrada: undefined,
       copia: undefined,
@@ -75,6 +82,7 @@ export function leerArchivo(texto) {
         creado: Number(p.creado) || 0,
         ...firma(p),
         ...Object.fromEntries(['momento', 'ingredientes', 'repasado', 'nota'].map((c) => [c, cadena(p[c])])),
+        personas: Number.isInteger(p.personas) && p.personas > 0 ? p.personas : undefined,
       });
     }
   }
@@ -125,6 +133,7 @@ function leerArticulos(crudos, rotos = []) {
       id: undefined,
       creado: Number(a.creado) || 0,
       hecho: a.hecho === true,
+      cuerpo: a.cuerpo === true,
       nota: cadena(a.nota),
       cantidad: cadena(a.cantidad),
       pasillo: cadena(a.pasillo),
@@ -174,6 +183,13 @@ export const partesDe = (articulo) =>
 export const camposDePartes = (partes) =>
   Object.fromEntries(partes.map(({ id, texto, hecha }) => [PARTE + id, (hecha ? HECHA : '') + texto]));
 
+/** Cómo se llama una nota donde haya que nombrarla: sin título, lo primero que dice. Sin `cuerpo`, no se cuenta nada de ella. */
+export function tituloDeNota({ nombre, sinTitulo }, cuerpo) {
+  if (!sinTitulo || !cuerpo) return nombre;
+  const linea = (cuerpo.nota ?? '').split('\n').map((l) => l.trim()).find(Boolean) ?? partesDe(cuerpo)[0]?.texto;
+  return !linea ? nombre : linea.length > 60 ? `${linea.slice(0, 59).trimEnd()}…` : linea;
+}
+
 /**
  * Una versión anterior al menú lo quita del archivo cada vez que guarda. `menuDesde` es el `rev` en el
  * que otra lo volvió a poner: si este dispositivo lo conocía de antes (`rev`), lo que falte no es que
@@ -207,7 +223,7 @@ export function escribirArchivo(datos, rev, menuDesde = 0) {
  * Fusión a tres bandas. `base` es lo último que se sincronizó, y sirve para saber
  * quién cambió qué: por eso no hacen falta relojes ni marcas de borrado.
  * - Si solo uno cambió un campo, gana ese cambio.
- * - Si los dos cambiaron el mismo campo, gana el local.
+ * - Si los dos cambiaron el mismo campo, gana el local. Del texto de una nota se juntan los cambios de los dos.
  * - Si uno borra algo que el otro ha editado, se conserva. Cambiarlo de sitio no cuenta como editar.
  */
 export function fusionar(base, local, remoto) {
@@ -248,6 +264,12 @@ export function fusionarCampos(base, local, remoto) {
   for (const campo of new Set([...Object.keys(remoto), ...Object.keys(local)])) {
     salida[campo] = local[campo] === base[campo] ? remoto[campo] : local[campo];
   }
+  if (local.cuerpo || remoto.cuerpo) salida.nota = juntarTextos(base.nota, local.nota, remoto.nota);
+  // Las cantidades de un plato son para unas personas: van juntas.
+  if (remoto.ingredientes !== base.ingredientes) {
+    if (local.ingredientes !== base.ingredientes) salida.personas = local.personas;
+    else if (remoto.personas !== base.personas) salida.personas = remoto.personas;
+  }
   // La firma es una sola cosa: el nombre va siempre con su momento.
   const { de, tocado } = local.tocado === base.tocado ? remoto : local;
   Object.assign(salida, { de, tocado });
@@ -273,15 +295,15 @@ export const iguales = (a, b) =>
 /**
  * Al unirse por primera vez a una lista compartida, «Mercadona» de este dispositivo
  * y «Mercadona» de la compartida pasan a ser la misma lista. Una tienda y una de Futuras o modelo, no;
- * tampoco una que lleve contraseña.
+ * tampoco una que lleve contraseña. Dos notas con el mismo título siguen siendo dos.
  */
 export function unirPorNombre(local, remoto) {
   const clave = (l) => `${l.futura === true} ${l.modelo === true} ${l.candado ?? ''} ${normal(l.nombre)}`;
-  const porNombre = new Map(Object.entries(remoto.listas).map(([id, l]) => [clave(l), id]));
+  const porNombre = new Map(Object.entries(remoto.listas).filter(([, l]) => !l.apunte).map(([id, l]) => [clave(l), id]));
   const cambio = {};
   const listas = {};
   for (const [id, l] of Object.entries(local.listas)) {
-    const destino = remoto.listas[id] ? undefined : porNombre.get(clave(l));
+    const destino = remoto.listas[id] || l.apunte ? undefined : porNombre.get(clave(l));
     if (destino) cambio[id] = destino;
     else listas[id] = l;
   }

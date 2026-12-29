@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { diaDe, fechasSemana, leerIngredientes, lunesDe, masDias, nombreDia, nombreSemana, porComprar, porMomento, semanaDe, sugerirPlatos, textoMenu } from '../js/menu.js';
+import { ajustar, diaDe, fechasSemana, leerIngredientes, lunesDe, masDias, nombreDia, nombreSemana, porComprar, porMomento, semanaDe, sugerirPlatos, textoMenu } from '../js/menu.js';
 
 test('los días se suman bien, también en cambio de año, de mes y de hora', () => {
   assert.equal(masDias('2026-12-31', 1), '2027-01-01');
@@ -114,4 +114,39 @@ Desayuno: Churros`);
 test('de la semana de hoy no se manda lo ya pasado, salvo que no quede nada más', () => {
   assert.ok(!textoMenu(semana, '2026-12-28', '2026-12-29').includes('Lentejas'));
   assert.ok(textoMenu(semana, '2026-12-28', '2026-12-31').includes('Lentejas'));
+});
+
+test('los ingredientes se ajustan a más o menos personas', () => {
+  const casos = [
+    ['400 g de lentejas\n1 cebolla\n2 zanahorias\nSal', 1.5, '600 g de lentejas\n1,5 cebollas\n3 zanahorias\nSal'],
+    ['1,5 kg de patatas, 6 huevos', 2, '3 kg de patatas, 12 huevos'],
+    ['2 cebollas', 0.5, '1 cebolla'],
+    ['1 cebolla', 0.5, '½ cebolla'],
+    ['½ cebolla', 2, '1 cebolla'],
+    ['Aceite, sal y pimienta', 3, 'Aceite, sal y pimienta'],
+    ['', 2, ''],
+  ];
+  for (const [antes, veces, despues] of casos) assert.equal(ajustar(antes, veces), despues);
+  const receta = casos[0][0];
+  assert.equal(ajustar(receta, 1), receta);
+});
+
+test('a la compra pasa entero lo que se cuenta, y sin redondear lo que se pesa', () => {
+  const plato = (ingredientes) => ({ texto: 'Lentejas', ingredientes });
+  const cantidades = (...platos) => porComprar(platos).faltan.map((i) => i.cantidad);
+  assert.deepEqual(cantidades(plato('1,5 cebollas\n1,5 kg de patatas')), ['2', '1,5 kg']);
+  assert.deepEqual(cantidades(plato('½ cebolla'), plato('½ cebolla')), ['']); // Dos medias son una, que no se escribe.
+});
+
+test('un plato se sugiere con las personas para las que eran sus ingredientes', () => {
+  const menu = {
+    a: { dia: '2026-12-01', momento: 'comida', texto: 'Lentejas', ingredientes: '400 g de lentejas', personas: 4, creado: 1 },
+    b: { dia: '2026-12-08', momento: 'comida', texto: 'Lentejas', creado: 2 },
+    c: { dia: '2026-12-02', momento: 'comida', texto: 'Lentejas', ingredientes: '100 g de lentejas', creado: 3 },
+  };
+  const [plato] = sugerirPlatos(menu, 'len');
+  assert.equal(plato.ingredientes, '100 g de lentejas');
+  assert.equal(plato.personas, undefined);
+  delete menu.c;
+  assert.equal(sugerirPlatos(menu, 'len')[0].personas, 4);
 });

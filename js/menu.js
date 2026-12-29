@@ -1,12 +1,12 @@
 // El menú: qué se come cada día y qué hay que comprar para ello. Sin DOM ni red: se prueba con `npm test`.
 //
 // Cada plato lleva su `dia` («2026-12-28»), su `momento` y, si se quiere, sus `ingredientes`, uno por
-// línea. En `repasado` queda cómo eran al pasarlos a la compra: solo se vuelve a proponer lo nuevo o lo que falte
+// línea, y para cuántas `personas` son. En `repasado` queda cómo eran al pasarlos a la compra: solo se vuelve a proponer lo nuevo o lo que falte
 // si la cantidad ha subido.
 
 import { normal } from './fusion.js';
 import { enSingular, sinTildes } from './habituales.js';
-import { juntarCantidades, leerCantidad, lineas, restarCantidades, separar } from './texto.js';
+import { enteras, juntarCantidades, leerCantidad, lineas, multiplicar, restarCantidades, separar } from './texto.js';
 
 export const PLATOS = 500; // Los que se guardan: más de medio año. Al pasarse, se olvidan los más antiguos.
 
@@ -85,10 +85,11 @@ export function sugerirPlatos(menu, escrito = '', cuantos = 4) {
   const busca = sinTildes(escrito);
   const vistos = new Map();
   const recientes = Object.values(menu).sort((a, b) => (a.dia < b.dia ? 1 : a.dia > b.dia ? -1 : (b.creado ?? 0) - (a.creado ?? 0)));
-  for (const { texto, ingredientes, nota } of recientes) {
+  for (const { texto, ingredientes, personas, nota } of recientes) {
     const antes = vistos.get(normal(texto));
-    if (!antes) vistos.set(normal(texto), { texto, ingredientes, nota });
-    else if (!antes.ingredientes) Object.assign(antes, { ingredientes, nota: antes.nota ?? nota });
+    const receta = { ingredientes, ...(personas && { personas }) };
+    if (!antes) vistos.set(normal(texto), { texto, ...receta, nota });
+    else if (!antes.ingredientes) Object.assign(antes, { ...receta, nota: antes.nota ?? nota });
   }
   return [...vistos.values()].filter((p) => ` ${sinTildes(p.texto)}`.includes(` ${busca}`)).slice(0, cuantos);
 }
@@ -99,6 +100,10 @@ export const leerIngredientes = (texto = '') =>
     const { cantidad, texto: nombre } = separar(linea);
     return { texto: nombre, cantidad: cantidad || (nombre === linea ? '' : '1') }; // El 1 no se enseña, pero cuenta al sumar.
   });
+
+/** Los mismos para más o para menos gente: `veces` es 2 para el doble. No toca nada más que las cantidades. */
+export const ajustar = (ingredientes, veces) =>
+  ingredientes.replace(/(\d),(?=\d)/g, '$1\0').replace(/[^\n;,]+/g, (uno) => multiplicar(uno.replaceAll('\0', ','), veces));
 
 /** Los de un plato por su nombre, con lo repetido sumado. */
 function juntos(ingredientes) {
@@ -141,6 +146,6 @@ export function porComprar(platos) {
       else if (falta !== cantidad) poner(repasados, repasado.cantidad);
     }
   }
-  const listo = (grupo) => [...grupo.values()].map((i) => ({ ...i, cantidad: leerCantidad(i.cantidad) }));
+  const listo = (grupo) => [...grupo.values()].map((i) => ({ ...i, cantidad: enteras(leerCantidad(i.cantidad)) })); // Media cebolla no se compra.
   return { faltan: listo(faltan), repasados: listo(repasados) };
 }

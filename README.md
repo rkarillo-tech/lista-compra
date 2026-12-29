@@ -25,8 +25,14 @@ Una lista por tienda, compartida, que funciona también sin cobertura. La misma 
   - **Mover** permite arrastrar cada plato a otro día o a otro momento de esa semana.
   - **Enviar** manda la semana como texto, por WhatsApp o por donde quieras. En un ordenador la copia, para pegarla.
   - Lo de hoy se ve también en **Inicio**.
+  - **Para más o menos personas**: al abrir un plato se dice para cuántas son las cantidades y, al cambiar el número, se ajustan los ingredientes. Lo que se cuenta va de medio en medio («1,5 cebollas») y a la compra pasa entero. Lo que no lleva cantidad, como «sal», no cambia.
+- **Notas**: lo que no es de comprar, como un teléfono, unas medidas o lo que falta por hacer. Cada nota lleva texto y, si se quiere, título, casillas para marcar y una foto.
+  - Se guarda sola mientras se escribe; si es nueva, al cerrarla. Al quitar algo de lo que decía, sale **Deshacer** al cerrarla.
+  - Las casillas se marcan sin abrirla. **Fijar arriba** la pone antes que las demás.
+  - Si dos personas escriben a la vez en la misma, se junta lo de ambas, también con la nota abierta. Si cambian la misma línea, quedan las dos versiones.
+  - Puede llevar **contraseña**. Entran en la papelera, en las copias, en «Recuperar de otro día» y en **Buscar**.
 - **Listas modelo**: lo que se repite (la compra del mes, la maleta), para añadirlo de un toque. En cualquier lista, **Listas modelo** guarda lo que hay en ella y añade lo que falte de las guardadas. **Duplicar lista**, en el lápiz, hace otra igual con todo sin marcar.
-- **Buscar**, en Inicio, mira a la vez en todas las tiendas y en Futuras. No mira en las listas con contraseña que estén cerradas.
+- **Buscar**, en Inicio, mira a la vez en todas las tiendas, en Futuras y en Notas. No mira en lo que tenga contraseña y esté cerrado.
 - **Papelera**: lo borrado en los últimos 30 días, para recuperarlo de un toque. Ver [Recuperar algo borrado](#recuperar-algo-borrado).
 - **Qué falta por enviar**: junto a **Compartir** hay un ✓ si está todo enviado, o cuántos cambios faltan. Lo que falta está guardado en el dispositivo.
 - **Contraseña**: en el **lápiz** de una lista, de compra o de Futuras, **Poner contraseña** hace que solo la vean quienes la sepan. En cada dispositivo se escribe una vez. Ver [Listas con contraseña](#listas-con-contraseña).
@@ -46,7 +52,7 @@ No hay servidor ni base de datos: son archivos HTML que se ejecutan en tu móvil
 
 Cada móvil guarda su copia y envía los cambios al momento; los de los demás llegan en unos 15 segundos mientras la aplicación está abierta. Si dos personas cambian cosas a la vez, se juntan los cambios de ambas.
 
-Lo que se compra se recuerda en `lista.json`, en `habituales` (los últimos 500 artículos distintos, con su sitio en cada tienda), así que las sugerencias son las mismas en todos los dispositivos. Lo que incluye un artículo está en sus campos `parte:…`, con «✓» delante si ya está. El menú está en `menu` (los últimos 500 platos). En lo que alguien añade o cambia, `de` es su nombre y `tocado`, cuándo. Para que deje de sugerir algo, quítalo en **Ajustes → Sugerencias al escribir**.
+Lo que se compra se recuerda en `lista.json`, en `habituales` (los últimos 500 artículos distintos, con su sitio en cada tienda), así que las sugerencias son las mismas en todos los dispositivos. Lo que incluye un artículo está en sus campos `parte:…`, con «✓» delante si ya está. El menú está en `menu` (los últimos 500 platos). Cada nota es una lista con `apunte`, y dentro un artículo con `cuerpo`, que lleva el texto en `nota`. En lo que alguien añade o cambia, `de` es su nombre y `tocado`, cuándo. Para que deje de sugerir algo, quítalo en **Ajustes → Sugerencias al escribir**.
 
 ### Cuánto ocupa
 
@@ -91,6 +97,7 @@ Lo que hay dentro de la lista, sus sugerencias y sus fotos se cifran en el dispo
 - **Si se olvida la contraseña, nadie puede recuperar lo que hay dentro.** No se guarda en ningún sitio.
 - Los demás ven que la lista existe, su nombre y su color, y pueden eliminarla. No pueden ver ni cambiar lo que lleva.
 - Lo que la lista tuviera antes de ponerle contraseña sigue en el historial de GitHub sin cifrar. Para algo secreto, crea la lista ya con contraseña: hay un interruptor en **+ Nueva lista**.
+- Las **notas** funcionan igual. Los demás ven que hay una nota y su título; si no tiene, solo «Nota». Una nota nueva no se envía hasta que se cierra o se sale de la aplicación: para algo secreto, pulsa antes **Poner contraseña**.
 - Todos los dispositivos tienen que estar actualizados. En una versión anterior la lista aparece vacía, y lo que se añada ahí queda sin cifrar hasta que alguien con la contraseña abra la aplicación.
 - En un dispositivo en el que ya se ha abierto, la ve cualquiera que lo use. **Cerrarla en este dispositivo**, en el lápiz, hace que vuelva a pedir la contraseña. En **Ajustes** se puede elegir que se cierren solas tras 5 minutos, 15 o una hora sin usar la aplicación. Si tienen algo por enviar, esperan a enviarlo. Con la aplicación cerrada no puede hacerlo: se cierran al volver a abrirla, antes de enseñar nada.
 - Al **cambiar la contraseña**, los demás dispositivos la vuelven a pedir. Quien ya la hubiera abierto pudo ver lo que había hasta entonces. Si alguien tenía cambios sin enviar, se juntan con los demás cuando la abre con la nueva. Para recuperar algo de un día anterior al cambio hace falta la contraseña de entonces.
@@ -154,6 +161,10 @@ Salen de una auditoría externa y de su comprobación. Casi todos tienen su prue
 - Si sube la cantidad de un ingrediente ya pasado a la compra, se propone lo que falta. *Motivo: no volvía a salir.*
 - Al recuperar platos no se borran otros aunque se llegue a 500, y al deshacerlo no quedan sugerencias sueltas.
 - Una foto se da por guardada cuando el navegador ha terminado de escribirla. *Motivo: si no cabía, podía no enterarse.*
+- Notas. *Motivo: teléfonos, medidas y papeleo acababan en otra aplicación, o mezclados en Futuras.* Hay que actualizar todos los dispositivos: en una versión anterior, cada nota se ve como una lista de Futuras.
+- Los ingredientes de un plato se ajustan a las personas. *Motivo: había que hacer la cuenta y cambiarlos uno a uno.*
+- «½ cebolla» y «1,5 cebollas» se entienden como cantidades.
+- Con cuatro secciones arriba, en el móvil **Compartir** es solo su dibujo, y en los más estrechos también **Inicio**. *Motivo: no cabían.*
 - Las pruebas se pasan solas en GitHub con cada cambio, con `.github/workflows/pruebas.yml`.
 
 ## Desarrollo

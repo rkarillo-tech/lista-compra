@@ -4,7 +4,7 @@
 // lista.json descargado de GitHub. Las listas con contraseña van cifradas, igual que allí.
 
 import { deLista } from './candado.js';
-import { ErrorArchivo, FUTURAS, escribirArchivo, leerArchivo, normal, unirPorNombre } from './fusion.js';
+import { ErrorArchivo, FUTURAS, escribirArchivo, leerArchivo, limpiar, normal, partesDe, tituloDeNota, unirPorNombre } from './fusion.js';
 
 /** En trozos, para no juntar todas las fotos en un solo texto. `fotos`: archivo -> base64. `datos`, con las listas ya cerradas. */
 export function escribirCopia(datos, fotos, ahora = new Date()) {
@@ -51,9 +51,17 @@ export function soloDe(grupo, ids) {
   return { ...grupo, cuantos: elegidos.length, [parte]: Object.fromEntries(elegidos) };
 }
 
+/** Si el texto o las casillas de una nota decían algo que ahora no pone. Son sus artículos, antes y ahora. */
+export function seHaQuitado(antes, ahora) {
+  const lineas = (articulos) => articulos.flatMap((a) => [...(a.nota ?? '').split('\n'), ...partesDe(a).map((p) => p.texto)]).map((l) => l.trim()).filter(Boolean);
+  const estan = new Set(lineas(ahora));
+  return lineas(antes).some((l) => !estan.has(l));
+}
+
 /**
  * Lo que está en la copia y ahora no, por listas: [{ id, nombre, tipo, eliminada, cerrada, bloqueada, cuantos,
- * conviene, lista, articulos, habituales, menu }]. Lo que sigue estando, aunque haya cambiado, no sale.
+ * conviene, lista, articulos, habituales, menu }]. Lo que sigue estando, aunque haya cambiado, no sale;
+ * de una nota sí (`cambiada`), si decía algo que ya no dice.
  * - `eliminada`: la lista ya no existe. `cerrada`: tiene contraseña y no se sabe lo que lleva.
  * - `sinAbrir`: tampoco se sabe lo que lleva ahora, así que no se puede decir si le falta algo.
  * - `bloqueada`: ahora está cerrada, y no se le puede añadir nada sin abrirla. También si es la de «Varios», que al
@@ -63,14 +71,14 @@ export function soloDe(grupo, ids) {
 export function loQueFalta(copia, datos, nuevoId) {
   const { listas, articulos, habituales, menu } = unirPorNombre(copia, datos);
   const cerradaAhora = ({ nombre, futura }) =>
-    Object.values(datos.listas).some((l) => l.cerrada && Boolean(l.futura) === futura && normal(l.nombre) === normal(nombre));
+    Object.values(datos.listas).some((l) => l.cerrada && !l.apunte && Boolean(l.futura) === futura && normal(l.nombre) === normal(nombre));
   const ids = new Set([FUTURAS, ...Object.keys(listas), ...Object.values(articulos).map((a) => a.lista)]);
   const grupos = [];
   for (const id of ids) {
     const antes = listas[id];
     const ahora = datos.listas[id];
-    const { nombre = 'Varios', futura = id === FUTURAS, modelo = false } = ahora?.nombre ? ahora : antes ?? {};
-    const grupo = { id, nombre, tipo: modelo ? 'modelo' : futura ? 'futura' : 'tienda', eliminada: false, cerrada: false, bloqueada: false };
+    const { nombre = 'Varios', futura = id === FUTURAS, modelo = false, apunte = false } = ahora?.nombre ? ahora : antes ?? {};
+    const grupo = { id, nombre, tipo: apunte ? 'nota' : modelo ? 'modelo' : futura ? 'futura' : 'tienda', eliminada: false, cerrada: false, bloqueada: false };
 
     if (antes?.cerrada) {
       if (antes.cerrada === ahora?.cerrada) continue;
@@ -84,9 +92,18 @@ export function loQueFalta(copia, datos, nuevoId) {
     const estan = Object.values(deLista(datos.articulos, id));
     const nombres = new Set(estan.map((a) => normal(a.texto)));
     const faltan = Object.entries(deLista(articulos, id)).filter(([a, { texto }]) => !datos.articulos[a] && !nombres.has(normal(texto)));
+    if (apunte) grupo.nombre = tituloDeNota(antes ?? ahora, Object.values(deLista(articulos, id)).find((a) => a.cuerpo));
     const eliminada = !ahora && (id !== FUTURAS || Boolean(antes && !antes.oculta));
+    if (apunte && ahora && !ahora.cerrada && seHaQuitado(Object.values(deLista(articulos, id)), estan)) {
+      // La de entonces vuelve aparte, con sus propios ids. Si ahora tiene contraseña, con ella: a la vista no puede quedar.
+      const otra = nuevoId();
+      const suyos = Object.fromEntries(Object.values(deLista(articulos, id)).map((a, i) => [`${otra}-n${i || ''}`, { ...a, lista: otra }]));
+      const lista = limpiar({ ...antes, nombre: `${antes.nombre} (copia)`, candado: ahora.candado, fijada: false });
+      grupos.push({ ...grupo, id: otra, cambiada: true, cuantos: 1, conviene: false, lista, habituales: {}, articulos: suyos });
+      continue;
+    }
     if (!faltan.length && !eliminada) continue;
-    if (ahora?.cerrada || cerradaAhora({ nombre, futura })) {
+    if (ahora?.cerrada || (!apunte && cerradaAhora({ nombre, futura }))) {
       grupos.push({ ...grupo, bloqueada: true, cuantos: faltan.length, conviene: false });
       continue;
     }
