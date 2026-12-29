@@ -87,7 +87,7 @@ Si recibes una invitación y tienes datos locales, la aplicación te pedirá con
 ## 3. Ponerla en el móvil
 
 - **Android (Chrome)**: menú ⋮ → **Añadir a pantalla de inicio**.
-- **iPhone (Safari)**: Compartir → **Añadir a pantalla de inicio**. En el iPhone la aplicación instalada no comparte datos con Safari, así que ábrela desde el icono y pega ahí la invitación: **Me han pasado una invitación**.
+- **iPhone o iPad (Safari)**: Compartir → **Añadir a pantalla de inicio**. Ahí la aplicación instalada no comparte datos con Safari, así que ábrela desde el icono y pega ahí la invitación: **Me han pasado una invitación**.
 
 ## Listas con contraseña
 

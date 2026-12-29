@@ -2579,7 +2579,8 @@ function irAAjustes(donde) {
 const dAyuda = $('#d-ayuda');
 for (const hueco of dAyuda.querySelectorAll('[data-dibujo]')) {
   const { dibujo: cual } = hueco.dataset;
-  hueco.append(cual.startsWith('#') ? dibujo(cual) : $(`${cual} svg`, $('#plantilla-lista').content).cloneNode(true));
+  const suyo = !cual.startsWith('#') ? $(`${cual} svg`, $('#plantilla-lista').content) : !$(cual).content && $('svg', $(cual));
+  hueco.append(suyo ? suyo.cloneNode(true) : dibujo(cual));
 }
 
 /** Se abre por lo de la pantalla en la que se está. */
