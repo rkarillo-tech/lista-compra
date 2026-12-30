@@ -10,7 +10,7 @@
 // dos casos, `fotos` dice qué archivos son suyos.
 
 import { cerrar, deLista, desellar, partirFoto, sellarCon } from './candado.js';
-import { FUTURAS, esTienda, normal } from './fusion.js';
+import { FUTURAS, esDeAqui, esTienda, normal } from './fusion.js';
 import { PLATOS } from './menu.js';
 
 export const DIAS = 30;
@@ -35,7 +35,7 @@ export function apuntar(papelera, antes, despues, ahora = Date.now()) {
     for (const id of eliminadas) {
       const registro = antes.listas[id] ?? { nombre: 'Varios', futura: true, creada: 0 };
       const suyos = Object.fromEntries(articulos.filter(([, a]) => a.lista === id));
-      nuevas.push({ tipo: 'lista', id, cuando: ahora, registro, articulos: suyos, habituales: registro.candado ? deLista(antes.habituales, id) : {} });
+      nuevas.push({ tipo: 'lista', id, cuando: ahora, registro, articulos: suyos, habituales: registro.candado || esDeAqui(id) ? deLista(antes.habituales, id) : {} });
     }
     for (const [id, registro] of articulos) {
       const { lista } = registro;

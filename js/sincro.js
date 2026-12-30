@@ -4,7 +4,7 @@ import * as almacen from './almacen.js';
 import { abrir, abrirSello, cerrar, cifras, cifrarFoto, descifrarFoto, partirFoto, sellar } from './candado.js';
 import { juntar, leerCopia } from './copia.js';
 import * as fotos from './fotos.js';
-import { ErrorArchivo, baseSinMenuPerdido, escribirArchivo, fotosDe, fusionar, iguales, leerArchivo, reparar, unirPorNombre, vacio } from './fusion.js';
+import { ErrorArchivo, baseSinMenuPerdido, compartido, escribirArchivo, fotosDe, fusionar, iguales, leerArchivo, reparar, unirPorNombre, vacio } from './fusion.js';
 import { ErrorGitHub, aBase64, cliente } from './github.js';
 
 const CLAVE = 'compra:conexion';
@@ -97,9 +97,9 @@ export async function conectar({ repo, llave }, confirmarMezcla) {
     });
     if (texto !== null) leerArchivo(texto);
   }
-  if (cambiaDeRepo && !anterior && !iguales(almacen.datos(), vacio())) {
+  if (cambiaDeRepo && !anterior && !iguales(almacen.datosCompartidos(), vacio())) {
     if (!confirmarMezcla?.(info.full_name)) return false;
-    if (fotosDe(almacen.datos()).size) await fotos.marcarTodasPendientes();
+    if (fotosDe(almacen.datosCompartidos()).size) await fotos.marcarTodasPendientes();
   }
   if (conexion !== anterior || almacen.leerEstado().repo !== origen) throw new Error('La conexión ha cambiado. Vuelve a intentarlo.');
   if (cambiaDeRepo && anterior && almacen.hayPendientes()) {
@@ -171,6 +171,7 @@ async function pasada(mia) {
       const archivo = leido.texto ? leerArchivo(leido.texto) : null;
       const arreglado = archivo && reparar(archivo, baseAlPedir);
       const abierto = archivo && (await abrir(arreglado.datos, almacen.clavesConocidas(), baseAlPedir));
+      if (abierto) abierto.datos = compartido(abierto.datos); // Una versión anterior puede haber recuperado de una copia lo que era solo de un dispositivo.
       if (!sigo()) return;
       // Si mientras se leía otra pestaña ha sincronizado, esa respuesta puede estar desfasada.
       if (baseAlPedir !== almacen.leerEstado().base) return programar(300);
@@ -207,7 +208,8 @@ async function pasada(mia) {
         }
       }
 
-      const inicio = primeraVez ? unirPorNombre(almacen.datos(), remoto) : almacen.datos();
+      // Lo que es solo de este dispositivo se aparta aquí: de este punto en adelante no existe.
+      const inicio = primeraVez ? unirPorNombre(almacen.datosCompartidos(), remoto) : almacen.datosCompartidos();
       const fusion = fusionar(base, inicio, remoto);
       await subirFotos(gh, fusion, sigo);
       if (!sigo()) return;
@@ -290,7 +292,7 @@ function apuntarFotosSobrantes(antes, despues) {
 
 async function borrarFotosSobrantes(gh, sigo) {
   const cola = { ...almacen.leerEstado().fotosPorBorrar };
-  const hayCopiaCerrada = Object.values(almacen.datos().listas).some((l) => l.copia); // Puede llevar las mismas fotos.
+  const hayCopiaCerrada = Object.values(almacen.datosCompartidos().listas).some((l) => l.copia); // Puede llevar las mismas fotos.
   const vencidas = Object.keys(cola).filter((id) => Date.now() - cola[id] > MARGEN_FOTOS && !(hayCopiaCerrada && partirFoto(id).clave));
   if (!vencidas.length) return;
   const subidas = await gh.carpeta('fotos');
@@ -298,7 +300,7 @@ async function borrarFotosSobrantes(gh, sigo) {
     if (!sigo()) return;
     const { archivo } = partirFoto(id);
     const suSha = subidas.get(`${archivo}.jpg`);
-    if (suSha && !fotosDe(almacen.datos()).has(id)) await gh.borrar(`fotos/${archivo}.jpg`, suSha, 'Borra una foto');
+    if (suSha && !fotosDe(almacen.datosCompartidos()).has(id)) await gh.borrar(`fotos/${archivo}.jpg`, suSha, 'Borra una foto');
     delete cola[id];
   }
   if (sigo()) almacen.guardarFotosPorBorrar(cola);

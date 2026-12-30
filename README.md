@@ -36,6 +36,7 @@ Una lista por tienda, compartida, que funciona también sin cobertura. La misma 
 - **Papelera**: lo borrado en los últimos 30 días, para recuperarlo de un toque. Ver [Recuperar algo borrado](#recuperar-algo-borrado).
 - **Qué falta por enviar**: junto a **Compartir** hay un ✓ si está todo enviado, o cuántos cambios faltan. Lo que falta está guardado en el dispositivo.
 - **Contraseña**: en el **lápiz** de una lista, de compra o de Futuras, **Poner contraseña** hace que solo la vean quienes la sepan. En cada dispositivo se escribe una vez. Ver [Listas con contraseña](#listas-con-contraseña).
+- **Solo en este dispositivo**: al crear una tienda, una lista de Futuras o una nota, o después en su **lápiz**, este interruptor hace que no se comparta. Los demás no ven ni que existe. Ver [Listas y notas solo en un dispositivo](#listas-y-notas-solo-en-un-dispositivo).
 - **Copia de seguridad**, en **Ajustes**: **Guardar copia** descarga un archivo con todo, también las fotos, y **Recuperar de una copia** devuelve lo que elijas de él. Si quieres, te recuerda que la hagas cada semana, cada mes o cada 3 meses: de entrada no lo hace, y solo lo ve quien lo activa en su dispositivo. Ver [Recuperar algo borrado](#recuperar-algo-borrado).
 - **Ajustes** (la rueda dentada): tu nombre, para que los demás sepan qué añades tú; tema claro, sepia u oscuro, color de la cabecera, de los botones, de cada tienda y de cada lista de Futuras, tamaño de letra, pantalla encendida y cierre automático de las listas con contraseña. Al final pone de cuándo es la versión que tienes. Cada dispositivo tiene los suyos, salvo el color de las tiendas y las listas, que lo ven todos. También permite quitar sugerencias, y eso se quita para todos.
 - **Ayuda y ejemplos**, en Inicio y en Ajustes, explica cada cosa con un ejemplo y lleva hasta ella.
@@ -104,6 +105,22 @@ Lo que hay dentro de la lista, sus sugerencias y sus fotos se cifran en el dispo
 
 En `lista.json`, esas listas llevan `candado` y `cerrada`, y no se pueden editar a mano. El cifrado es AES-GCM de 256 bits, con la clave sacada de la contraseña con PBKDF2 (SHA-256, 600.000 vueltas).
 
+## Listas y notas solo en un dispositivo
+
+Con **Solo en este dispositivo**, nada de esa lista o de esa nota se envía a GitHub: ni el nombre, ni lo que lleva, ni las fotos, ni las sugerencias. Junto al nombre se ve un móvil pequeño. Conviene saber:
+
+- **Si se pierde el dispositivo, o se borran los datos del navegador, se pierde.** La **copia de seguridad** sí la incluye, y al recuperarla sigue sin compartirse. Si no lleva contraseña, en la copia se puede leer. **Recuperar de otro día** no la tiene, porque mira en GitHub.
+- En un iPad, conviene usarla desde la pantalla de inicio: Safari puede borrar lo que guarda una web si se pasa una semana sin entrar en ella.
+- No se ve en los demás dispositivos, tampoco en los de la misma persona.
+- Quien use ese dispositivo la ve. Para evitarlo, puede llevar además contraseña.
+- Una que se comparte y otra que no pueden llamarse igual, y nunca se juntan. Lo que se guarda como **lista modelo** o se duplica desde una así, tampoco se comparte.
+- Se puede cambiar de idea con el mismo interruptor. Al **compartirla**, los demás ven lo que lleva en ese momento, y no lo que se compró o se borró antes. Al **dejar de compartirla**, desaparece de los demás dispositivos, pero lo que ya se había enviado sigue 30 días en sus papeleras y en el historial de GitHub. Para algo secreto, créala ya así.
+- Si a la vez otra persona estaba cambiando algo en ella, lo que haya cambiado sigue compartido, y lo de este dispositivo no.
+- Al pasar a otro repositorio, se queda en el dispositivo.
+- El menú se comparte siempre. Si los ingredientes se pasan a una lista así, no se ve dónde se han puesto.
+
+En el dispositivo, su identificador empieza por `aqui-`. Todo lo suyo lo lleva, y nada que lo lleve se envía.
+
 ## Recuperar algo borrado
 
 Justo después de borrar, **Deshacer** está 15 segundos en pantalla, y no se va mientras tengas encima el ratón o el teclado. En un ordenador también vale Ctrl + Z.
@@ -165,6 +182,7 @@ Salen de una auditoría externa y de su comprobación. Casi todos tienen su prue
 - Los ingredientes de un plato se ajustan a las personas. *Motivo: había que hacer la cuenta y cambiarlos uno a uno.*
 - «½ cebolla» y «1,5 cebollas» se entienden como cantidades.
 - Con cuatro secciones arriba, en el móvil **Compartir** es solo su dibujo, y en los más estrechos también **Inicio**. *Motivo: no cabían.*
+- Listas y notas solo en un dispositivo. *Motivo: con contraseña, los demás seguían viendo que existían y cómo se llamaban.*
 - Las pruebas se pasan solas en GitHub con cada cambio, con `.github/workflows/pruebas.yml`.
 
 ## Desarrollo

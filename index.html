@@ -150,6 +150,10 @@
     <svg class="llave" viewBox="0 0 24 24" role="img" aria-label="Con contraseña, abierta aquí"><path d="M5.5 11h13v9h-13zM8 11V7.5a4 4 0 0 1 7.8-1.2"/></svg>
   </template>
 
+  <template id="solo-aqui">
+    <svg class="llave" viewBox="0 0 24 24" role="img" aria-label="Solo en este dispositivo"><path d="M7 3.5h10v17H7zM10.8 17.3h2.4"/></svg>
+  </template>
+
   <template id="chincheta">
     <svg class="chincheta" viewBox="0 0 24 24" role="img" aria-label="Fijada"><path d="M9 4h6l-.8 6 3.3 3.2V15h-11v-1.8L9.8 10zM12 15v5.5"/></svg>
   </template>
@@ -276,6 +280,7 @@
         <legend>Color</legend>
       </fieldset>
       <label class="interruptor" id="campo-candado"><span>Con contraseña<small>Los demás verán que existe, pero no lo que hay.</small></span><input type="checkbox" role="switch" name="candado"></label>
+      <label class="interruptor"><span>Solo en este dispositivo<small>No se comparte. Si pierdes el dispositivo, se pierde.</small></span><input type="checkbox" role="switch" name="aqui"></label>
       <button type="button" id="duplicar-lista" class="boton ancho">Duplicar lista</button>
       <button type="button" id="candado-lista" class="boton ancho"></button>
       <footer>
@@ -310,6 +315,7 @@
         </div>
       </div>
       <label class="interruptor"><span>Fijar arriba<small>Sale antes que las demás.</small></span><input type="checkbox" role="switch" name="fijada"></label>
+      <label class="interruptor"><span>Solo en este dispositivo<small>No se comparte. Si pierdes el dispositivo, se pierde.</small></span><input type="checkbox" role="switch" name="aqui"></label>
       <button type="button" id="candado-nota" class="boton ancho"></button>
       <p class="ayuda">Se guarda sola.</p>
       <footer>
@@ -332,7 +338,7 @@
     </div>
     <form id="f-candado">
       <h3>Cambiar la contraseña</h3>
-      <p class="ayuda">Lo que hay dentro se guarda cifrado. Los demás ven <span id="lo-que-ven"></span>, pero para abrirla necesitan la contraseña: dísela tú a quien quieras.</p>
+      <p class="ayuda">Lo que hay dentro se guarda cifrado. <span id="ven-los-demas">Los demás ven <span id="lo-que-ven"></span>, pero para abrirla necesitan la contraseña: dísela tú a quien quieras.</span><span id="ve-quien-lo-use">Es solo de este dispositivo: quien lo use verá que existe, pero no lo que hay.</span></p>
       <p><b>Si se olvida, nadie podrá recuperar lo que hay.</b></p>
       <p class="ayuda" id="ya-visto">Lo que ya tenía se ha compartido sin contraseña, y sigue en el historial de GitHub.</p>
       <label class="campo">Contraseña nueva
@@ -593,7 +599,7 @@
         <div><dt>Luis</dt><dd>Cita el martes</dd></div>
         <div><dt>Queda</dt><dd>Cita el lunes<br>Cita el martes</dd></div>
       </dl>
-      <p>Con <b>Poner contraseña</b>, los demás verán que hay una nota y su título, pero no lo que dice. Si es un secreto, ponla antes de escribirlo.</p>
+      <p>Con <b>Poner contraseña</b>, los demás verán que hay una nota y su título, pero no lo que dice. Si es un secreto, ponla antes de escribirlo. Con <b>Solo en este dispositivo</b>, no verán ni que existe.</p>
       <button type="button" class="boton" data-ir="notas">Ir a Notas</button>
     </details>
 
@@ -623,7 +629,7 @@
       <p>Así, si el enlace acaba en otras manos, no sirve de nada. Para verla en tu ordenador, mándate el enlace y escribe allí el código. En cada aparato se hace una sola vez.</p>
       <p>Lo que cambie uno les llega a los demás en unos segundos. Si pones tu nombre en Ajustes, sabrán qué has añadido tú:</p>
       <div class="ejemplo"><p><b>Ana ha añadido a Mercadona</b></p><p>Huevos ×12</p></div>
-      <p>Quien se una verá todas las listas que no tengan contraseña. Invita solo a quien compre contigo.</p>
+      <p>Quien se una verá todas las listas, menos lo que lleven dentro las que tengan contraseña y las que sean solo de tu dispositivo. Invita solo a quien compre contigo.</p>
       <button type="button" class="boton" data-ir="compartir">Abrir Compartir</button>
     </details>
 
@@ -661,6 +667,26 @@
     </details>
 
     <details>
+      <summary>Tener algo solo para mí</summary>
+      <p>Al crear una lista o una nota, activa <b>Solo en este dispositivo</b>. Los demás no verán ni que existe:</p>
+      <dl class="ejemplo">
+        <div><dt>En tu móvil</dt><dd>Mercadona<br>Cumpleaños de Ana <span data-dibujo="#solo-aqui"></span></dd></div>
+        <div><dt>En los demás</dt><dd>Mercadona</dd></div>
+      </dl>
+      <p>El dibujo <span data-dibujo="#solo-aqui"></span> dice cuáles son. Tampoco salen sus fotos ni sus sugerencias.</p>
+      <p>Si ya la tienes, toca su lápiz <span data-dibujo="#lapiz"></span> y activa o quita <b>Solo en este dispositivo</b> cuando quieras. En una nota, al abrirla:</p>
+      <dl class="ejemplo">
+        <div><dt>Lo quitas</dt><dd>La ven todos, con lo que tenga en ese momento</dd></div>
+        <div><dt>Lo activas</dt><dd>Desaparece de los demás dispositivos, pero lo que ya se había compartido sigue 30 días en sus papeleras, y en el historial de GitHub. Si es un secreto, actívalo al crearla</dd></div>
+      </dl>
+      <p><b>Solo está en ese dispositivo: si lo pierdes, o borras los datos del navegador, se pierde.</b> Para no perderla, guarda una copia en Ajustes, que también la lleva. <b>Recuperar de otro día</b> no la tiene. En un iPad, pon antes la aplicación en la pantalla de inicio: Safari puede borrar lo guardado si pasas una semana sin entrar.</p>
+      <p>Tampoco la verás tú en tu ordenador. Y quien use tu móvil sí la verá: si no quieres, ponle además contraseña.</p>
+      <p>El menú lo ven siempre todos.</p>
+      <button type="button" class="boton" data-ir="aqui">Crear una lista solo para mí</button>
+      <button type="button" class="boton" data-ir="copias">Ir a guardar una copia</button>
+    </details>
+
+    <details>
       <summary>Recuperar algo borrado sin querer</summary>
       <p>Al borrar sale un aviso con <b>Deshacer</b> durante 15 segundos. En un ordenador también vale Ctrl + Z.</p>
       <p>Después, lo borrado pasa 30 días en la <b>Papelera</b>. La tienes al final de Inicio, cuando hay algo en ella, y siempre en Ajustes:</p>
@@ -689,7 +715,7 @@
         <div><dt>Tú eliges «Cada mes»</dt><dd>Al mes sale en Inicio <b>Guarda una copia</b></dd></div>
         <div><dt>Los demás</dt><dd>No ven nada</dd></div>
       </dl>
-      <p>Las listas con contraseña van cifradas en la copia: para abrirlas hará falta la que tenían.</p>
+      <p>Las listas con contraseña van cifradas en la copia: para abrirlas hará falta la que tenían. Las que son solo de tu dispositivo también van, y si no llevan contraseña las puede leer quien tenga el archivo.</p>
       <button type="button" class="boton" data-ir="recordar">Elegir cada cuánto</button>
     </details>
 

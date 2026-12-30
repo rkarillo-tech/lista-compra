@@ -95,12 +95,15 @@ export async function obtener(id) {
 // --- Fotos de listas con contraseña ---
 
 /** Hace una copia cifrada de cada foto y devuelve un objeto con el nombre de antes y el nuevo. `nuevoId` da los nombres. */
-export async function cifradas(ids, nuevoId) {
+export const cifradas = (ids, nuevoId) => copias(ids, () => nuevaFoto(nuevoId()));
+
+/** Lo mismo, con el nombre que dé `nombre`: si es como el de `nuevaFoto`, se subirá cifrada. */
+export async function copias(ids, nombre) {
   const salida = {};
   for (const id of ids) {
     const blob = await obtener(id);
     if (!blob) throw new Error('Hay fotos que ahora no se pueden descargar. Prueba cuando haya conexión.');
-    salida[id] = nuevaFoto(nuevoId());
+    salida[id] = nombre();
     await guardar(salida[id], blob);
   }
   return salida;

@@ -4,7 +4,7 @@
 // lista.json descargado de GitHub. Las listas con contraseña van cifradas, igual que allí.
 
 import { deLista } from './candado.js';
-import { ErrorArchivo, FUTURAS, escribirArchivo, leerArchivo, limpiar, normal, partesDe, tituloDeNota, unirPorNombre } from './fusion.js';
+import { ErrorArchivo, FUTURAS, esDeAqui, escribirArchivo, idDeAqui, leerArchivo, limpiar, normal, partesDe, tituloDeNota, unirPorNombre } from './fusion.js';
 
 /** En trozos, para no juntar todas las fotos en un solo texto. `fotos`: archivo -> base64. `datos`, con las listas ya cerradas. */
 export function escribirCopia(datos, fotos, ahora = new Date()) {
@@ -66,9 +66,11 @@ export function seHaQuitado(antes, ahora) {
  * - `sinAbrir`: tampoco se sabe lo que lleva ahora, así que no se puede decir si le falta algo.
  * - `bloqueada`: ahora está cerrada, y no se le puede añadir nada sin abrirla. También si es la de «Varios», que al
  *   ponerle contraseña pasa a otra con su nombre: quien no la sabe no tiene que ver lo que llevaba antes.
+ * - `mudada`: lo suyo ha pasado a ser solo de este dispositivo. Si se recupera, vuelven a verla todos.
  * - `conviene`: la lista no está o se ha quedado sin nada. En una tienda es lo normal, después de comprar.
  */
 export function loQueFalta(copia, datos, nuevoId) {
+  const otroId = (id) => (esDeAqui(id) ? idDeAqui(nuevoId()) : nuevoId()); // Lo que era solo de un dispositivo, sigue siéndolo.
   const { listas, articulos, habituales, menu } = unirPorNombre(copia, datos);
   const cerradaAhora = ({ nombre, futura }) =>
     Object.values(datos.listas).some((l) => l.cerrada && !l.apunte && Boolean(l.futura) === futura && normal(l.nombre) === normal(nombre));
@@ -84,7 +86,7 @@ export function loQueFalta(copia, datos, nuevoId) {
       if (antes.cerrada === ahora?.cerrada) continue;
       // Si ahora hay otra cosa en esa lista, no se pueden juntar: vuelve aparte.
       // `copia`: lo de dentro puede seguir estando en otra lista, así que al abrirla se le da otro id.
-      const aparte = ahora && { id: nuevoId(), nombre: `${antes.nombre} (copia)` };
+      const aparte = ahora && { id: otroId(id), nombre: `${antes.nombre} (copia)` };
       grupos.push({ ...grupo, ...aparte, eliminada: !ahora, cerrada: true, sinAbrir: Boolean(ahora?.cerrada), cuantos: 0, conviene: !ahora, lista: { ...antes, copia: true, nombre: aparte?.nombre ?? antes.nombre } });
       continue;
     }
@@ -96,7 +98,7 @@ export function loQueFalta(copia, datos, nuevoId) {
     const eliminada = !ahora && (id !== FUTURAS || Boolean(antes && !antes.oculta));
     if (apunte && ahora && !ahora.cerrada && seHaQuitado(Object.values(deLista(articulos, id)), estan)) {
       // La de entonces vuelve aparte, con sus propios ids. Si ahora tiene contraseña, con ella: a la vista no puede quedar.
-      const otra = nuevoId();
+      const otra = otroId(id);
       const suyos = Object.fromEntries(Object.values(deLista(articulos, id)).map((a, i) => [`${otra}-n${i || ''}`, { ...a, lista: otra }]));
       const lista = limpiar({ ...antes, nombre: `${antes.nombre} (copia)`, candado: ahora.candado, fijada: false });
       grupos.push({ ...grupo, id: otra, cambiada: true, cuantos: 1, conviene: false, lista, habituales: {}, articulos: suyos });
@@ -107,8 +109,9 @@ export function loQueFalta(copia, datos, nuevoId) {
       grupos.push({ ...grupo, bloqueada: true, cuantos: faltan.length, conviene: false });
       continue;
     }
+    const mudada = Object.values(datos.listas).some((l) => l.venia === id);
     grupos.push({
-      ...grupo, eliminada, cuantos: faltan.length, conviene: eliminada || (!estan.length && grupo.tipo !== 'tienda'),
+      ...grupo, eliminada, mudada, cuantos: faltan.length, conviene: !mudada && (eliminada || (!estan.length && grupo.tipo !== 'tienda')),
       ...(eliminada && { lista: antes ?? { nombre: 'Sin nombre', creada: 0 }, habituales: deLista(habituales, id) }),
       articulos: Object.fromEntries(faltan),
     });

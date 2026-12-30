@@ -14,6 +14,25 @@ export const esFutura = (datos, id) => id === FUTURAS || (datos.listas[id]?.futu
 /** Una lista donde se compra: ni de Futuras, ni una nota, ni una lista modelo, que lleva `modelo: true`. */
 export const esTienda = (datos, id) => !esFutura(datos, id) && !esNota(datos, id) && !datos.listas[id]?.modelo;
 
+// Las que son solo de un dispositivo se reconocen por su id, y todo lo suyo lo lleva en `lista`: así se sabe que no se
+// puede enviar aunque la lista ya no esté. `venia` es el id que tenía cuando se compartía.
+const DE_AQUI = 'aqui-';
+export const esDeAqui = (id) => typeof id === 'string' && id.startsWith(DE_AQUI);
+export const idDeAqui = (id) => DE_AQUI + id;
+const apartar = (datos, aqui) => {
+  const suyos = (mapa) => mapa && Object.fromEntries(Object.entries(mapa).filter(([, r]) => esDeAqui(r.lista) === aqui));
+  return {
+    listas: Object.fromEntries(Object.entries(datos.listas).filter(([id]) => esDeAqui(id) === aqui)),
+    articulos: suyos(datos.articulos),
+    habituales: suyos(datos.habituales),
+    menu: aqui ? {} : datos.menu,
+  };
+};
+/** Lo que se puede enviar. */
+export const compartido = (datos) => apartar(datos, false);
+/** Lo que no sale de este dispositivo. */
+export const soloDeAqui = (datos) => apartar(datos, true);
+
 const ID_VALIDO = /^[\w-]{1,60}$/;
 const CANDADO_VALIDO = /^[\w-]+\.[\w-]+$/; // Cómo es, en candado.js.
 const DIA_VALIDO = /^\d{4}-\d{2}-\d{2}$/;
@@ -60,6 +79,7 @@ export function leerArchivo(texto) {
       creada: Number(l.creada) || 0,
       color: cadena(l.color),
       pasillos: cadena(l.pasillos),
+      venia: idValido(l.venia) ? l.venia : undefined,
       ...Object.fromEntries(['futura', 'oculta', 'modelo', 'agrupar', 'apunte', 'sinTitulo', 'fijada'].map((c) => [c, l[c] === true])),
       candado: undefined,
       cerrada: undefined,
@@ -240,9 +260,9 @@ export function fusionar(base, local, remoto) {
       remoto.listas[a.lista] ??
       base.listas[a.lista] ?? { nombre: 'Sin nombre', creada: a.creado };
   }
-  // Lo que se compró en una lista con contraseña no se queda a la vista cuando la eliminan.
+  // Lo que se compró en una lista con contraseña no se queda a la vista cuando la eliminan. En una que es solo de aquí, tampoco.
   for (const [id, { lista }] of Object.entries(habituales)) {
-    if (!listas[lista] && [base, local, remoto].some((d) => d.listas[lista]?.candado)) delete habituales[id];
+    if (!listas[lista] && (esDeAqui(lista) || [base, local, remoto].some((d) => d.listas[lista]?.candado))) delete habituales[id];
   }
   return { listas, articulos, habituales, menu };
 }
@@ -295,15 +315,17 @@ export const iguales = (a, b) =>
 /**
  * Al unirse por primera vez a una lista compartida, «Mercadona» de este dispositivo
  * y «Mercadona» de la compartida pasan a ser la misma lista. Una tienda y una de Futuras o modelo, no;
- * tampoco una que lleve contraseña. Dos notas con el mismo título siguen siendo dos.
+ * tampoco una que lleve contraseña. Dos notas con el mismo título siguen siendo dos. Las que son solo de un
+ * dispositivo no se juntan con ninguna: lo suyo pasaría a verse.
  */
 export function unirPorNombre(local, remoto) {
   const clave = (l) => `${l.futura === true} ${l.modelo === true} ${l.candado ?? ''} ${normal(l.nombre)}`;
-  const porNombre = new Map(Object.entries(remoto.listas).filter(([, l]) => !l.apunte).map(([id, l]) => [clave(l), id]));
+  const sola = (id, l) => l.apunte || esDeAqui(id);
+  const porNombre = new Map(Object.entries(remoto.listas).filter(([id, l]) => !sola(id, l)).map(([id, l]) => [clave(l), id]));
   const cambio = {};
   const listas = {};
   for (const [id, l] of Object.entries(local.listas)) {
-    const destino = remoto.listas[id] || l.apunte ? undefined : porNombre.get(clave(l));
+    const destino = remoto.listas[id] || sola(id, l) ? undefined : porNombre.get(clave(l));
     if (destino) cambio[id] = destino;
     else listas[id] = l;
   }
